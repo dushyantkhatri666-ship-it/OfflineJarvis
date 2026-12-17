@@ -80,10 +80,11 @@ jobs:
         shell: bash
         run: |
           set -e
+
           MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
           if [ ! -f "$MANIFEST" ]; then
-            echo "AndroidManifest.xml not found"
+            echo "ERROR: AndroidManifest.xml not found"
             exit 1
           fi
 
@@ -92,6 +93,7 @@ jobs:
           import sys
 
           path = sys.argv[1]
+
           with open(path, encoding="utf-8") as f:
               data = f.read()
 
@@ -105,6 +107,46 @@ jobs:
               f.write(data)
 
           print("Manifest icon references fixed.")
+          PY
+
+      - name: Add missing DocumentFile dependency
+        shell: bash
+        run: |
+          set -e
+
+          FILE="$PROJECT_DIR/app/build.gradle.kts"
+
+          if [ ! -f "$FILE" ]; then
+            echo "ERROR: app/build.gradle.kts not found"
+            exit 1
+          fi
+
+          python3 - "$FILE" <<'PY'
+          import sys
+
+          path = sys.argv[1]
+
+          with open(path, encoding="utf-8") as f:
+              data = f.read()
+
+          dependency = 'implementation("androidx.documentfile:documentfile:1.0.1")'
+
+          if "androidx.documentfile:documentfile" not in data:
+              marker = "dependencies {"
+
+              if marker not in data:
+                  raise SystemExit("ERROR: dependencies block not found")
+
+              data = data.replace(
+                  marker,
+                  marker + "\n    " + dependency,
+                  1
+              )
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(data)
+
+          print("DocumentFile dependency added or already present.")
           PY
 
       - name: Fix Kotlin regex escapes
