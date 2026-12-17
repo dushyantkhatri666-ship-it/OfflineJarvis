@@ -352,7 +352,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "youtube", "यूट्यूब", "whatsapp", "व्हाट्सएप", "chrome", "क्रोम",
             "play store", "प्ले स्टोर", "camera", "कैमरा", "gallery", "गैलरी",
             "settings", "सेटिंग"
-        ).any { command.contains(it) }
+        ).any { command.contains(it) } || installedLauncherApps().any { info ->
+            val label = info.loadLabel(packageManager).toString().lowercase(Locale.ROOT).trim()
+            label.length >= 2 && command.contains(label)
+        }
         return hasSearch && hasKnownApp
     }
 
