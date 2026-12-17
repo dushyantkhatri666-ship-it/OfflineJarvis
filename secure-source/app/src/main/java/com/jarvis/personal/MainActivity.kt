@@ -318,7 +318,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "स्क्रीन: 'स्क्रीन पढ़ो', 'क्लिक Search', 'लिखो नमस्ते'\n\n" +
                 "नेविगेशन: 'वापस जाओ', 'होम स्क्रीन', 'नीचे स्क्रॉल', 'ऊपर स्क्रॉल'\n\n" +
                 "मेमोरी: 'याद रखो मेरा पसंदीदा रंग नीला है', 'मुझे क्या याद है'\n\n" +
-                "बातचीत: Online AI सेटिंग में HTTPS API endpoint, model और API key भरें।"
+                "बातचीत: Online AI सेटिंग में HTTPS API endpoint, model और API key भरें।\n\n" +
+                "Voice credits: Piper Pratham Hindi (CC BY-NC-SA 4.0); Vosk Hindi Small (Apache 2.0)."
             ).setPositiveButton("ठीक है", null).show()
     }
 
