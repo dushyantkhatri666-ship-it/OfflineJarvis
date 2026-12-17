@@ -1,6 +1,11 @@
 package com.jarvis.personal
 
 import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognitionListener as AndroidRecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.AudioFormat
@@ -51,6 +56,7 @@ class OfflineVoiceEngine(
     @Volatile private var voskModel: Model? = null
     @Volatile private var recognizer: Recognizer? = null
     @Volatile private var speechService: SpeechService? = null
+    @Volatile private var systemRecognizer: SpeechRecognizer? = null
     @Volatile private var tts: OfflineTts? = null
     @Volatile private var listening = false
     @Volatile private var audioRecorder: AudioRecord? = null
@@ -58,8 +64,8 @@ class OfflineVoiceEngine(
     @Volatile private var aksharRecordingThread: Thread? = null
     @Volatile private var phonemizerReady = false
 
-    fun modelsReady(): Boolean = locateTtsFiles() != null &&
-        if (AksharEngine.available) locateAksharModel() != null else locateVoskModel() != null
+    fun modelsReady(): Boolean = SpeechRecognizer.isRecognitionAvailable(app) ||
+        (AksharEngine.available && locateAksharModel() != null) || locateVoskModel() != null
     fun isListening(): Boolean = listening
 
     fun downloadModels() {
@@ -126,79 +132,154 @@ class OfflineVoiceEngine(
 
     fun startListening() {
         if (listening) return
+        listening = true
+        main.post {
+            try {
+                // Prefer Android's installed speech service (commonly Google Speech Services).
+                // It can use its optimized online/on-device recognizer instead of running
+                // the heavy local model on a low-memory phone.
+                if (SpeechRecognizer.isRecognitionAvailable(app)) {
+                    val service = SpeechRecognizer.createSpeechRecognizer(app)
+                    systemRecognizer = service
+                    service.setRecognitionListener(object : AndroidRecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            status("मैं सुन रहा हूँ… बोलना बंद करें।")
+                        }
+                        override fun onBeginningOfSpeech() {
+                            status("आवाज़ सुन रहा हूँ…")
+                        }
+                        override fun onRmsChanged(rmsdB: Float) {}
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() {
+                            status("आवाज़ मिल गई… पहचान रहा हूँ।")
+                        }
+                        override fun onError(error: Int) {
+                            listening = false
+                            destroySystemRecognizer()
+                            when (error) {
+                                SpeechRecognizer.ERROR_NETWORK,
+                                SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                                SpeechRecognizer.ERROR_SERVER,
+                                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
+                                    status("फोन की Voice सेवा उपलब्ध नहीं; Offline backup शुरू कर रहा हूँ…")
+                                    startOfflineListening()
+                                }
+                                SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+                                SpeechRecognizer.ERROR_NO_MATCH -> status("आवाज़ साफ़ नहीं मिली। दोबारा माइक दबाकर बोलें।")
+                                else -> status("Voice सेवा में समस्या ($error)। दोबारा कोशिश करें।")
+                            }
+                        }
+                        override fun onResults(results: Bundle?) {
+                            val words = results
+                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull()?.trim().orEmpty()
+                            listening = false
+                            destroySystemRecognizer()
+                            if (words.isNotBlank()) main.post { onRecognized(words) }
+                            else status("आवाज़ साफ़ नहीं मिली। दोबारा माइक दबाकर बोलें।")
+                        }
+                        override fun onPartialResults(partialResults: Bundle?) {
+                            val words = partialResults
+                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull().orEmpty()
+                            if (words.isNotBlank()) status("सुना: " + words.take(90))
+                        }
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+                    val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+                        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+                    }
+                    service.startListening(request)
+                    status("फोन की तेज़ Voice Recognition शुरू हो रही है…")
+                } else {
+                    listening = false
+                    startOfflineListening()
+                }
+            } catch (e: Exception) {
+                listening = false
+                destroySystemRecognizer()
+                status("फोन की Voice सेवा नहीं चली; Offline backup शुरू कर रहा हूँ…")
+                startOfflineListening()
+            }
+        }
+    }
+
+    private fun startOfflineListening() {
         worker.execute {
             try {
                 releaseTts()
                 if (AksharEngine.available) {
                     val modelFile = locateAksharModel() ?: error("पहले Akshar Hinglish मॉडल डाउनलोड करें")
-                    status("Akshar Hinglish engine तैयार हो रहा है…")
+                    status("Offline Akshar engine तैयार हो रहा है…")
                     AksharEngine.warm(modelFile)
                     startAksharRecorder(modelFile)
                 } else {
-                val dir = locateVoskModel() ?: error("पहले हिंदी मॉडल डाउनलोड करें")
-                status("हिंदी आवाज़ पहचान शुरू हो रही है…")
-                val model = Model(dir.absolutePath)
-                val rec = Recognizer(model, 16000.0f)
-                val service = SpeechService(rec, 16000.0f)
-                voskModel = model
-                recognizer = rec
-                speechService = service
-                listening = true
-                val utteranceDelivered = AtomicBoolean(false)
-                val completedSegments = StringBuilder()
-                var pauseRunnable: Runnable? = null
+                    val dir = locateVoskModel() ?: error("पहले हिंदी मॉडल डाउनलोड करें")
+                    status("Offline हिंदी आवाज़ पहचान शुरू हो रही है…")
+                    val model = Model(dir.absolutePath)
+                    val rec = Recognizer(model, 16000.0f)
+                    val service = SpeechService(rec, 16000.0f)
+                    voskModel = model
+                    recognizer = rec
+                    speechService = service
+                    listening = true
+                    val utteranceDelivered = AtomicBoolean(false)
+                    val completedSegments = StringBuilder()
+                    var pauseRunnable: Runnable? = null
 
-                fun scheduleAfterSilence(delayMs: Long) {
-                    pauseRunnable?.let { main.removeCallbacks(it) }
-                    val task = Runnable {
-                        val finalText = completedSegments.toString().trim()
-                        if (finalText.isNotBlank() && utteranceDelivered.compareAndSet(false, true)) {
-                            // Stop and release the native recognizer off the UI thread.
-                            worker.execute {
-                                try { service.stop() } catch (_: Exception) {}
-                                cleanupRecognizer()
+                    fun scheduleAfterSilence(delayMs: Long) {
+                        pauseRunnable?.let { main.removeCallbacks(it) }
+                        val task = Runnable {
+                            val finalText = completedSegments.toString().trim()
+                            if (finalText.isNotBlank() && utteranceDelivered.compareAndSet(false, true)) {
+                                worker.execute {
+                                    try { service.stop() } catch (_: Exception) {}
+                                    cleanupRecognizer()
+                                }
+                                onRecognized(finalText)
                             }
-                            onRecognized(finalText)
                         }
+                        pauseRunnable = task
+                        main.postDelayed(task, delayMs)
                     }
-                    pauseRunnable = task
-                    main.postDelayed(task, delayMs)
-                }
 
-                service.startListening(object : RecognitionListener {
-                    override fun onPartialResult(hypothesis: String?) {
-                        val partial = parsePartial(hypothesis)
-                        if (partial.isNotBlank()) {
-                            // A new word arrived: restart the 2-second silence window.
+                    service.startListening(object : RecognitionListener {
+                        override fun onPartialResult(hypothesis: String?) {
+                            if (parsePartial(hypothesis).isNotBlank()) scheduleAfterSilence(2000L)
+                        }
+                        override fun onResult(hypothesis: String?) {
+                            val segment = parseText(hypothesis)
+                            if (segment.isNotBlank()) {
+                                if (completedSegments.isNotEmpty()) completedSegments.append(" ")
+                                completedSegments.append(segment)
+                                scheduleAfterSilence(2000L)
+                            }
+                        }
+                        override fun onFinalResult(hypothesis: String?) {
+                            val segment = parseText(hypothesis)
+                            if (segment.isNotBlank() && !utteranceDelivered.get()) {
+                                if (completedSegments.isNotEmpty()) completedSegments.append(" ")
+                                completedSegments.append(segment)
+                            }
                             scheduleAfterSilence(2000L)
                         }
-                    }
-                    override fun onResult(hypothesis: String?) {
-                        val segment = parseText(hypothesis)
-                        if (segment.isNotBlank()) {
-                            if (completedSegments.isNotEmpty()) completedSegments.append(" ")
-                            completedSegments.append(segment)
-                            scheduleAfterSilence(2000L)
+                        override fun onError(exception: Exception?) {
+                            status("Offline आवाज़ पहचान में समस्या: ${exception?.message ?: "माइक जाँचें"}")
+                            worker.execute { cleanupRecognizer() }
                         }
-                    }
-                    override fun onFinalResult(hypothesis: String?) {
-                        val segment = parseText(hypothesis)
-                        if (segment.isNotBlank() && !utteranceDelivered.get()) {
-                            if (completedSegments.isNotEmpty()) completedSegments.append(" ")
-                            completedSegments.append(segment)
+                        override fun onTimeout() {
+                            status("कुछ सुनाई नहीं दिया। दोबारा माइक दबाएँ।")
+                            worker.execute { cleanupRecognizer() }
                         }
-                        scheduleAfterSilence(2000L)
-                    }
-                    override fun onError(exception: Exception?) {
-                        status("आवाज़ पहचान में समस्या: ${exception?.message ?: "माइक जाँचें"}")
-                        worker.execute { cleanupRecognizer() }
-                    }
-                    override fun onTimeout() {
-                        status("कुछ सुनाई नहीं दिया। दोबारा बोलने के लिए माइक दबाएँ।")
-                        worker.execute { cleanupRecognizer() }
-                    }
-                })
-                status("मैं सुन रहा हूँ… बोलना बंद करें, 2 सेकंड की चुप्पी पर बात अपने आप भेज दूँगा।")
+                    })
+                    status("Offline मोड: बोलना बंद करें, 2 सेकंड बाद कमांड भेजूँगा।")
                 }
             } catch (e: Exception) {
                 listening = false
@@ -211,7 +292,23 @@ class OfflineVoiceEngine(
         }
     }
 
+    private fun destroySystemRecognizer() {
+        val current = systemRecognizer
+        systemRecognizer = null
+        try { current?.destroy() } catch (_: Exception) {}
+    }
+
     fun stopListening() {
+        if (systemRecognizer != null) {
+            main.post {
+                try { systemRecognizer?.stopListening() } catch (_: Exception) {
+                    listening = false
+                    destroySystemRecognizer()
+                    status("सुनना बंद कर दिया।")
+                }
+            }
+            return
+        }
         if (audioRecorder != null) {
             stopAksharRequested = true
             try { audioRecorder?.stop() } catch (_: Exception) {}
@@ -441,6 +538,7 @@ class OfflineVoiceEngine(
     }
 
     fun release() {
+        main.post { destroySystemRecognizer() }
         stopAksharRequested = true
         try { audioRecorder?.stop() } catch (_: Exception) {}
         worker.execute {
