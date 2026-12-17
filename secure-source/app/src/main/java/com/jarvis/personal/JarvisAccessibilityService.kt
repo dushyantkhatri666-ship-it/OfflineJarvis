@@ -60,7 +60,15 @@ class JarvisAccessibilityService : AccessibilityService() {
             "गैलरी" to "gallery", "gallery" to "gallery",
             "सेटिंग्स" to "settings", "सेटिंग" to "settings", "settings" to "settings"
         )
-        val matchedAlias = appAliases.firstOrNull { text.contains(it.first) } ?: return null
+        val matchedAlias = appAliases.firstOrNull { text.contains(it.first) }
+            ?: packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+            ).asSequence()
+                .map { it.loadLabel(packageManager).toString().trim() }
+                .filter { it.length >= 2 && text.contains(it.lowercase(Locale.ROOT)) }
+                .maxByOrNull { it.length }
+                ?.let { it to it }
+            ?: return null
         val app = matchedAlias.second
 
         val suffixMarkers = listOf("search for", "find", "search", "सर्च", "खोज")
