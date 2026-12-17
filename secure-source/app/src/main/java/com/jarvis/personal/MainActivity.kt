@@ -259,7 +259,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val pending = intent?.getStringExtra(JarvisWakeService.EXTRA_COMMAND).orEmpty()
         if (pending.isNotBlank() && ::input.isInitialized) {
             input.setText(pending)
-            intent.removeExtra(JarvisWakeService.EXTRA_COMMAND)
+            intent?.removeExtra(JarvisWakeService.EXTRA_COMMAND)
             handle(pending)
         }
     }
