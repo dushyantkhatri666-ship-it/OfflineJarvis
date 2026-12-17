@@ -81,7 +81,9 @@ class JarvisAccessibilityService : AccessibilityService() {
                 feedback(if (request.searchText.isBlank()) match.second + " खोल रहा हूँ।"
                     else match.second + " खोलकर " + request.searchText + " खोजने की कोशिश करूँगा।")
                 if (request.searchText.isNotBlank()) {
-                    mainHandler.postDelayed({ performInAppSearch(request.searchText) }, 1800)
+                    mainHandler.postDelayed({
+                        performInAppSearch(request.searchText, match.third.activityInfo.packageName)
+                    }, 1800)
                 }
                 true
             } catch (_: Exception) {
@@ -228,11 +230,15 @@ class JarvisAccessibilityService : AccessibilityService() {
         return AppRequest(app, searchText)
     }
 
-    private fun performInAppSearch(query: String, attempt: Int = 0) {
+    private fun performInAppSearch(query: String, targetPackage: String, attempt: Int = 0) {
         if (query.isBlank() || attempt >= 12) return
+        if (foregroundPackage != targetPackage) {
+            mainHandler.postDelayed({ performInAppSearch(query, targetPackage, attempt + 1) }, 500)
+            return
+        }
         val root = rootInActiveWindow
         if (root == null) {
-            mainHandler.postDelayed({ performInAppSearch(query, attempt + 1) }, 500)
+            mainHandler.postDelayed({ performInAppSearch(query, targetPackage, attempt + 1) }, 500)
             return
         }
         fun find(node: AccessibilityNodeInfo?, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
