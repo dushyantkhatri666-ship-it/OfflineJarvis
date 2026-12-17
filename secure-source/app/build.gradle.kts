@@ -25,6 +25,9 @@ android {
     kotlinOptions { jvmTarget = "17" }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf("/META-INF/AL2.0", "/META-INF/LGPL2.1")
         }
