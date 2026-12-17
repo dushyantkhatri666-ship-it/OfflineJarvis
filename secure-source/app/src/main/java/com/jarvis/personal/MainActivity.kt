@@ -416,10 +416,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val before = lower.substring(0, marker.first)
         val after = lower.substring(marker.first + marker.second.length)
             .replace("करो", " ").replace("कर", " ").trim()
-        val candidate = if (after.isNotBlank()) after else before
+        var candidate = if (after.isNotBlank()) after else before
+        installedLauncherApps().forEach { info ->
+            val label = info.loadLabel(packageManager).toString().trim()
+            if (label.length >= 2) candidate = candidate.replace(label, " ", ignoreCase = true)
+        }
         return candidate
             .replace("youtube", " ").replace("यूट्यूब", " ")
-            .replace("खोलकर", " ").replace("खोल कर", " ")
+            .replace("खोलकर", " ").replace("खोल कर", " ").replace("खोलो", " ")
+            .replace("ओपन", " ").replace("open", " ")
             .replace("उसमें", " ").replace("उस मे", " ")
             .replace("में", " ").replace("पर", " ")
             .replace("jarvis", " ").replace("जार्विस", " ")
