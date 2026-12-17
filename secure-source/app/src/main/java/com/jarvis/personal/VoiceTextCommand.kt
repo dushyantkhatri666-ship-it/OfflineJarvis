@@ -10,12 +10,13 @@ import java.util.Locale
 internal object VoiceTextCommand {
     fun isCommand(raw: String): Boolean {
         val s = raw.trim().lowercase(Locale.ROOT)
+            .replace(Regex("^(jarvis|जार्विस)[, :]+"), "")
         return listOf("लिखो ", "लिख दो ", "टाइप ", "टाइप करो ", "type ", "write ")
             .any { s.startsWith(it) } ||
             ((s.startsWith("इसमें ") || s.startsWith("इस मे ") ||
               s.startsWith("इस बॉक्स में ") || s.startsWith("इस बॉक्स मे ") ||
               s.startsWith("यहाँ ") || s.startsWith("यहां ")) &&
-             listOf("लिखो", "लिख दो", "टाइप", "type").any { s.endsWith(it) })
+             listOf("लिखो", "लिख दो", "टाइप", "टाइप करो", "टाइप कर", "type").any { s.endsWith(it) })
     }
 
     fun extract(raw: String): String {
@@ -39,7 +40,7 @@ internal object VoiceTextCommand {
                 changed = true
             }
         }
-        val suffixes = listOf("लिख देना", "लिख दीजिए", "लिख दो", "लिखो", "टाइप कर देना", "type it", "please")
+        val suffixes = listOf("लिख देना", "लिख दीजिए", "लिख दो", "लिखो", "टाइप करो", "टाइप कर", "टाइप", "type it", "please")
             .sortedByDescending { it.length }
         changed = true
         while (changed) {
