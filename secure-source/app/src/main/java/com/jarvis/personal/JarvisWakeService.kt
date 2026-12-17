@@ -208,7 +208,9 @@ class JarvisWakeService : Service() {
                     }
                 }
                 if (speechStarted && capturedCount >= SAMPLE_RATE / 3) {
-                    transcript = AksharEngine.transcribe(modelFile, captured.copyOf(capturedCount))
+                    val language = getSharedPreferences("jarvis_settings", MODE_PRIVATE)
+                        .getString("voice_language", "hi") ?: "hi"
+                    transcript = AksharEngine.transcribe(modelFile, captured.copyOf(capturedCount), language)
                 } else {
                     error("आदेश सुनाई नहीं दिया। फिर Jarvis बोलें।")
                 }
