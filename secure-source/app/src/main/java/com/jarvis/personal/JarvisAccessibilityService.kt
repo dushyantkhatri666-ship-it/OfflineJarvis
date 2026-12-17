@@ -113,9 +113,9 @@ class JarvisAccessibilityService : AccessibilityService() {
             lower.startsWith("क्लिक ") || lower.startsWith("दबाओ ") ||
                 lower.startsWith("click ") || lower.startsWith("tap text ") -> {
                 val target = when {
-                    lower.startsWith("tap text ") -> command.substringAfter("tap text ", ignoreCase = true).trim()
-                    lower.startsWith("click text ") -> command.substringAfter("click text ", ignoreCase = true).trim()
-                    lower.startsWith("click ") -> command.substringAfter("click ", ignoreCase = true).trim()
+                    lower.startsWith("tap text ") -> command.substring("tap text ".length).trim()
+                    lower.startsWith("click text ") -> command.substring("click text ".length).trim()
+                    lower.startsWith("click ") -> command.substring("click ".length).trim()
                     else -> command.substringAfter(' ').trim()
                 }
                 feedback(if (target.isNotBlank() && click(target)) target + " पर क्लिक कर दिया।" else target + " स्क्रीन पर नहीं मिला।")
