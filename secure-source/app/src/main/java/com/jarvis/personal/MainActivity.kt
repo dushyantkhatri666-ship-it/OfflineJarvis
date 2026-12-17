@@ -349,9 +349,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             command.startsWith("क्लिक ") || command.startsWith("दबाओ ") ||
                 command.startsWith("click ") || command.startsWith("tap text ") -> {
                 val target = when {
-                    query.startsWith("tap text ", ignoreCase = true) -> query.substringAfter("tap text ", ignoreCase = true).trim()
-                    query.startsWith("click text ", ignoreCase = true) -> query.substringAfter("click text ", ignoreCase = true).trim()
-                    query.startsWith("click ", ignoreCase = true) -> query.substringAfter("click ", ignoreCase = true).trim()
+                    query.startsWith("tap text ", ignoreCase = true) -> query.substring("tap text ".length).trim()
+                    query.startsWith("click text ", ignoreCase = true) -> query.substring("click text ".length).trim()
+                    query.startsWith("click ", ignoreCase = true) -> query.substring("click ".length).trim()
                     else -> query.substringAfter(' ').trim()
                 }
                 reply(if (target.isNotBlank() && JarvisAccessibilityService.clickText(target)) target + " पर क्लिक कर दिया।" else target + " स्क्रीन पर नहीं मिला।")
