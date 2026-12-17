@@ -23,10 +23,8 @@ internal object AksharEngine {
         keywords: String?
     ): String
 
-    fun transcribe(modelFile: File, pcm: FloatArray): String = synchronized(lock) {
+    fun warm(modelFile: File) = synchronized(lock) {
         check(available) { "Akshar का ARM64 native engine उपलब्ध नहीं है" }
-        require(pcm.isNotEmpty() && pcm.size <= 16000 * 30) { "Audio clip 30 seconds से छोटा होना चाहिए" }
-
         val path = modelFile.canonicalPath
         val modified = modelFile.lastModified()
         if (loadedFile != path || loadedModified != modified) {
@@ -36,7 +34,12 @@ internal object AksharEngine {
             loadedFile = path
             loadedModified = modified
         }
+    }
 
+    fun transcribe(modelFile: File, pcm: FloatArray): String = synchronized(lock) {
+        check(available) { "Akshar का ARM64 native engine उपलब्ध नहीं है" }
+        require(pcm.isNotEmpty() && pcm.size <= 16000 * 30) { "Audio clip 30 seconds से छोटा होना चाहिए" }
+        warm(modelFile)
         val response = JSONObject(nativeTranscribe(pcm, "hi", null))
         val error = response.optString("error")
         if (error.isNotBlank()) throw IllegalStateException(error)
