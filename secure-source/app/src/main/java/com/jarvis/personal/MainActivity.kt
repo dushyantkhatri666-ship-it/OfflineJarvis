@@ -313,6 +313,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 )
             }
             isAppLaunchRequest(command) -> openRequestedApp(query)
+            command.contains("स्क्रीन समझाओ") || command.contains("screen explain") ||
+                command.contains("इस स्क्रीन का सार") -> {
+                val screen = JarvisAccessibilityService.readScreen()
+                if (screen.isBlank()) {
+                    reply("स्क्रीन नहीं पढ़ पाया। Accessibility चालू रखें और ऐसी स्क्रीन खोलें जिसे Android पढ़ने देता है।")
+                } else {
+                    val endpoint = prefs.getString("endpoint", "") ?: ""
+                    val model = prefs.getString("model", "gpt-4o-mini") ?: "gpt-4o-mini"
+                    if (endpoint.isNotBlank() && onlineApiKey.isNotBlank()) {
+                        confirmOnlineScreenSend(endpoint, model, query, screen)
+                    } else {
+                        reply(screen)
+                    }
+                }
+            }
             command.contains("स्क्रीन पढ़") || command.contains("स्क्रीन पर क्या") ||
                 command.contains("क्या दिख") || command.contains("read screen") -> {
                 val value = JarvisAccessibilityService.readScreen()
@@ -598,6 +613,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     reply("Online AI सेटिंग तैयार है।")
                 }
             }.setNegativeButton("रद्द", null).show()
+    }
+
+    private fun confirmOnlineScreenSend(
+        endpoint: String, model: String, question: String, screenText: String
+    ) {
+        AlertDialog.Builder(this).setTitle("स्क्रीन की जानकारी AI को भेजें?")
+            .setMessage(
+                "Jarvis ने स्क्रीन से पढ़ा हुआ टेक्स्ट Online AI को भेजने से पहले आपकी अनुमति माँग रहा है। " +
+                    "इसमें निजी जानकारी हो सकती है। Password fields शामिल नहीं किए गए हैं।\n\n" +
+                    screenText.take(1000)
+            )
+            .setPositiveButton("भेजें") { _, _ ->
+                askOnline(endpoint, model, onlineApiKey, question + "\n\nVisible screen text:\n" + screenText.take(2400))
+            }
+            .setNegativeButton("रद्द", null).show()
     }
 
     private fun confirmOnlineSend(endpoint: String, model: String, question: String) {
