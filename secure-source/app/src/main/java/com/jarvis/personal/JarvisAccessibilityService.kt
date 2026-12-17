@@ -407,10 +407,23 @@ class JarvisAccessibilityService : AccessibilityService() {
         return out.toString().take(MAX_SCREEN_TEXT)
     }
 
+    private fun tapNode(node: AccessibilityNodeInfo?): Boolean {
+        if (node == null || Build.VERSION.SDK_INT < 24) return false
+        val bounds = android.graphics.Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.isEmpty) return false
+        val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 90))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
     private fun click(target: String): Boolean {
         if (target.isBlank()) return false
         val root = rootInActiveWindow ?: return false
         val wanted = target.trim().lowercase(Locale.ROOT)
+        var success = false
         fun walk(node: AccessibilityNodeInfo?): Boolean {
             if (node == null || node.isPassword) return false
             val labels = listOf(
@@ -424,35 +437,34 @@ class JarvisAccessibilityService : AccessibilityService() {
                     if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
                     current = current.parent
                 }
+                if (tapNode(node)) return true
             }
             for (i in 0 until node.childCount) {
                 if (walk(node.getChild(i))) return true
             }
             return false
         }
-        var success = walk(root)
-        // If visible wording is absent or a label is not clickable, try a stable resource ID
-        // learned from this app's previous non-sensitive screen layouts. Never use old coordinates.
+        success = walk(root)
         if (!success) {
             val normalizedTarget = wanted.replace(Regex("[^\\p{L}\\p{N}]"), "")
             val learnedIds = UiLearningMemory.learnedClickableIds(this, foregroundPackage)
             val candidate = learnedIds.firstOrNull { id ->
                 val normalizedId = id.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
-                normalizedTarget.isNotBlank() && (normalizedId.contains(normalizedTarget) ||
-                    (normalizedTarget in listOf("search", "सर्च", "खोज") && normalizedId.contains("search")))
+                normalizedTarget.isNotBlank() && normalizedId.contains(normalizedTarget)
             }
             if (candidate != null) {
                 fun findById(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
                     if (node == null || node.isPassword) return null
                     val id = try { node.viewIdResourceName.orEmpty().substringAfterLast('/') } catch (_: Exception) { "" }
-                    if (id == candidate && node.isClickable) return node
+                    if (id == candidate) return node
                     for (i in 0 until node.childCount) {
                         val found = findById(node.getChild(i))
                         if (found != null) return found
                     }
                     return null
                 }
-                success = findById(root)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                val node = findById(root)
+                success = node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true || tapNode(node)
             }
         }
         UiLearningMemory.noteAction(this, foregroundPackage, "click", success)
@@ -462,12 +474,41 @@ class JarvisAccessibilityService : AccessibilityService() {
     private fun type(value: String): Boolean {
         if (value.length > MAX_TYPED_TEXT) return false
         val root = rootInActiveWindow ?: return false
-        val node = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (node.isPassword) return false
+        fun findEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null || node.isPassword) return null
+            if (node.isEditable) return node
+            for (i in 0 until node.childCount) {
+                val found = findEditable(node.getChild(i))
+                if (found != null) return found
+            }
+            return null
+        }
+        val node = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root)
+        if (node == null || node.isPassword) return false
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
-        val success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        var success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        if (!success && Build.VERSION.SDK_INT >= 24) {
+            val bounds = android.graphics.Rect()
+            node.getBoundsInScreen(bounds)
+            if (!bounds.isEmpty) {
+                val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
+                val gesture = GestureDescription.Builder()
+                    .addStroke(GestureDescription.StrokeDescription(path, 0, 70))
+                    .build()
+                if (dispatchGesture(gesture, null, null)) {
+                    mainHandler.postDelayed({
+                        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                        if (focused != null && !focused.isPassword) {
+                            focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                        }
+                    }, 250)
+                    success = true
+                }
+            }
+        }
         UiLearningMemory.noteAction(this, foregroundPackage, "type", success)
         return success
     }
