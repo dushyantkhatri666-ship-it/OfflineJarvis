@@ -339,9 +339,36 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             return null
         }
-        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            ?: findLearnedEditable(root)
-            ?: findEditable(root)
+        fun isSearchField(node: AccessibilityNodeInfo): Boolean {
+            val label = (node.text?.toString().orEmpty() + " " +
+                node.contentDescription?.toString().orEmpty() + " " +
+                node.hintText?.toString().orEmpty() + " " +
+                node.viewIdResourceName.orEmpty()).lowercase(Locale.ROOT)
+            return listOf("search", "youtube", "खोज", "सर्च").any { label.contains(it) }
+        }
+        fun findSearchEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null || node.isPassword) return null
+            if (node.isEditable && isSearchField(node)) return node
+            for (i in 0 until node.childCount) {
+                val found = findSearchEditable(node.getChild(i))
+                if (found != null) return found
+            }
+            return null
+        }
+        fun countEditable(node: AccessibilityNodeInfo?): Int {
+            if (node == null || node.isPassword) return 0
+            var count = if (node.isEditable) 1 else 0
+            for (i in 0 until node.childCount) count += countEditable(node.getChild(i))
+            return count
+        }
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val learned = findLearnedEditable(root)
+        val searchField = findSearchEditable(root)
+        // Never type into an arbitrary field when the screen has multiple inputs.
+        val field = searchField
+            ?: focused?.takeIf { it.isEditable && !it.isPassword && countEditable(root) == 1 }
+            ?: learned?.takeIf { countEditable(root) == 1 }
+            ?: findEditable(root)?.takeIf { countEditable(root) == 1 }
         if (field == null) {
             mainHandler.postDelayed({ enterSearchText(query, attempt + 1) }, 500)
             return
