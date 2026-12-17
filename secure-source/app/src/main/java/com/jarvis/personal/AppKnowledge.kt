@@ -12,7 +12,7 @@ object AppKnowledge {
         "google photos" to "photos", "गूगल फोटोज" to "photos",
         "google drive" to "drive", "गूगल ड्राइव" to "drive",
         "google play store" to "playstore", "play store" to "playstore", "प्ले स्टोर" to "playstore",
-        "files by google" to "filemanager", "file manager" to "filemanager",
+        "files by google" to "filemanager", "file manager" to "filemanager", "files" to "filemanager",
         "filemanager" to "filemanager", "फाइल मैनेजर" to "filemanager",
         "फाइल मैनेजर" to "filemanager", "फाइल्स" to "filemanager",
         "whatsapp" to "whatsapp", "व्हाट्सएप" to "whatsapp", "वॉट्सऐप" to "whatsapp",
@@ -52,10 +52,14 @@ object AppKnowledge {
         "irctc" to "irctc", "आईआरसीटीसी" to "irctc",
         "truecaller" to "truecaller", "ट्रूकॉलर" to "truecaller",
         "reddit" to "reddit", "रेडिट" to "reddit",
-        "x" to "x", "twitter" to "x", "ट्विटर" to "x",
+        "twitter" to "x", "ट्विटर" to "x",
         "chatgpt" to "chatgpt", "चैटजीपीटी" to "chatgpt",
         "play store" to "playstore", "प्ले स्टोर" to "playstore"
     )
+
+    fun appNameCandidates(canonical: String): List<String> =
+        (listOf(canonical) + aliases.filter { it.second == canonical }.map { it.first })
+            .distinct()
 
     private val folderMap: List<Pair<String, List<String>>> = listOf(
         "Download" to listOf("Download", "Downloads", "डाउनलोड"),
