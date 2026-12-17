@@ -180,6 +180,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             .putExtra(JarvisWakeService.EXTRA_FEEDBACK, message.take(220)))
     }
 
+    // Handles Hindi/Hinglish app-open plus in-app search requests.
     private fun parseAppRequest(raw: String): AppRequest? {
         val text = raw.lowercase(Locale.ROOT).trim()
         val hasAction = listOf(
