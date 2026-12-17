@@ -8,6 +8,16 @@ import java.util.Locale
  * so ordinary words inside the user's text are preserved.
  */
 internal object VoiceTextCommand {
+    fun isCommand(raw: String): Boolean {
+        val s = raw.trim().lowercase(Locale.ROOT)
+        return listOf("लिखो ", "लिख दो ", "टाइप ", "टाइप करो ", "type ", "write ")
+            .any { s.startsWith(it) } ||
+            ((s.startsWith("इसमें ") || s.startsWith("इस मे ") ||
+              s.startsWith("इस बॉक्स में ") || s.startsWith("इस बॉक्स मे ") ||
+              s.startsWith("यहाँ ") || s.startsWith("यहां ")) &&
+             listOf("लिखो", "लिख दो", "टाइप", "type").any { s.endsWith(it) })
+    }
+
     fun extract(raw: String): String {
         var value = raw.trim()
         value = value.replace(Regex("^[,;:.!?\\s]+"), "")
