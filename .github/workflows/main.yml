@@ -1,4 +1,4 @@
-name: Build Offline Jarvis APK # includes current Hinglish search fixes
+name: Build Offline Jarvis APK # safer YouTube text-search submit
 on:
   workflow_dispatch:
   push:
