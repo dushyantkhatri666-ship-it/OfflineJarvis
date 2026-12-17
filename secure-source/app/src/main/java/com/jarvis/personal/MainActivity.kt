@@ -510,25 +510,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "चालू करो", "चालू कर", "में जाओ", "पर जाओ", "जाओ", "ऐप", "please"
         ).forEach { wantedText = wantedText.replace(it, " ") }
 
-        val aliases = listOf(
-            "व्हाट्सएप" to "whatsapp", "वॉट्सऐप" to "whatsapp", "व्हाट्स ऐप" to "whatsapp",
-            "यूट्यूब म्यूजिक" to "youtubemusic", "youtube music" to "youtubemusic",
-            "यूट्यूब" to "youtube", "क्रोम" to "chrome", "गूगल क्रोम" to "chrome",
-            "कैलकुलेटर" to "calculator", "गणक" to "calculator",
-            "कैमरा" to "camera", "सेटिंग्स" to "settings", "सेटिंग" to "settings",
-            "गैलरी" to "gallery", "फोटो" to "photos", "फोटोज" to "photos",
-            "फाइल मैनेजर" to "filemanager", "फाइल्स" to "files", "फाइल" to "files",
-            "प्ले स्टोर" to "playstore", "प्लेस्टोर" to "playstore",
-            "मैप्स" to "maps", "मैप" to "maps", "फोन" to "phone",
-            "कॉन्टैक्ट्स" to "contacts", "संपर्क" to "contacts",
-            "मैसेज" to "messages", "संदेश" to "messages",
-            "इंस्टाग्राम" to "instagram", "इंस्टा" to "instagram",
-            "फेसबुक" to "facebook", "टेलीग्राम" to "telegram",
-            "जीमेल" to "gmail", "स्पॉटिफाई" to "spotify",
-            "स्नैपचैट" to "snapchat", "अमेज़न" to "amazon",
-            "फ्लिपकार्ट" to "flipkart", "फोनपे" to "phonepe",
-            "पेटीएम" to "paytm", "गूगल मैप्स" to "maps"
-        )
+        val aliases = AppKnowledge.aliases
         aliases.forEach { (spoken, canonical) ->
             wantedText = wantedText.replace(spoken, " $canonical ")
         }
