@@ -73,14 +73,46 @@ jobs:
           PROJECT_DIR="$(find "$GITHUB_WORKSPACE/project" -type f \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) -print -quit | xargs -r dirname)"
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: settings.gradle or settings.gradle.kts not found"
-            echo "Extracted files:"
-            find project -maxdepth 4 -type f
+            echo "ERROR: Gradle settings file not found"
+            find project -maxdepth 5 -type f
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found Android project at: $PROJECT_DIR"
+          echo "Android project found: $PROJECT_DIR"
+
+      - name: Fix missing app icons
+        shell: bash
+        run: |
+          set -e
+
+          MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+
+          if [ ! -f "$MANIFEST" ]; then
+            echo "ERROR: AndroidManifest.xml not found"
+            exit 1
+          fi
+
+          python3 - "$MANIFEST" <<'PY'
+          import re
+          import sys
+
+          path = sys.argv[1]
+
+          with open(path, encoding="utf-8") as f:
+              data = f.read()
+
+          data = re.sub(
+              r'\s+android:(?:icon|roundIcon)="@mipmap/ic_launcher(?:_round)?"',
+              '',
+              data
+          )
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(data)
+
+          print("Missing app icon references removed.")
+          PY
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
