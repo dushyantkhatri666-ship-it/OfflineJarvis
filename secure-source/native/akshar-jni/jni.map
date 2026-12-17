@@ -3,4 +3,4 @@
     Java_com_jarvis_personal_AksharEngine_*;
   local:
     *;
-}
+};
