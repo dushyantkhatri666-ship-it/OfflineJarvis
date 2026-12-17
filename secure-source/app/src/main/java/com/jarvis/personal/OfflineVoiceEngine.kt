@@ -92,7 +92,7 @@ class OfflineVoiceEngine(
                 }
                 status("दोनों हिंदी मॉडल तैयार हैं। अब बेसिक आवाज़ पहचान और बोलना Offline चलेगा।")
             } catch (e: Exception) {
-                status("मॉडल डाउनलोड नहीं हुआ: \${e.message ?: "नेटवर्क/स्टोरेज की समस्या"}")
+                status("मॉडल डाउनलोड नहीं हुआ: ${e.message ?: "नेटवर्क/स्टोरेज की समस्या"}")
             } finally {
                 busy.set(false)
             }
@@ -121,7 +121,7 @@ class OfflineVoiceEngine(
                         if (text.isNotBlank()) main.post { onRecognized(text) }
                     }
                     override fun onError(exception: Exception?) {
-                        status("आवाज़ पहचान में समस्या: \${exception?.message ?: "माइक जाँचें"}")
+                        status("आवाज़ पहचान में समस्या: ${exception?.message ?: "माइक जाँचें"}")
                         cleanupRecognizer()
                     }
                     override fun onTimeout() {
@@ -133,7 +133,7 @@ class OfflineVoiceEngine(
             } catch (e: Exception) {
                 listening = false
                 cleanupRecognizer()
-                status("हिंदी सुनने वाला मॉडल शुरू नहीं हुआ: \${e.message ?: "त्रुटि"}")
+                status("हिंदी सुनने वाला मॉडल शुरू नहीं हुआ: ${e.message ?: "त्रुटि"}")
             }
         }
     }
@@ -203,7 +203,7 @@ class OfflineVoiceEngine(
                     track.release()
                 }
             } catch (e: Exception) {
-                status("Offline हिंदी आवाज़ नहीं चल पाई: \${e.message ?: "त्रुटि"}")
+                status("Offline हिंदी आवाज़ नहीं चल पाई: ${e.message ?: "त्रुटि"}")
             }
         }
     }
@@ -268,7 +268,7 @@ class OfflineVoiceEngine(
         }
         try {
             connection.connect()
-            if (connection.responseCode !in 200..299) error("$label डाउनलोड HTTP \${connection.responseCode}")
+            if (connection.responseCode !in 200..299) error("$label डाउनलोड HTTP ${connection.responseCode}")
             val total = connection.contentLengthLong
             val temp = File(destination.parentFile, destination.name + ".part")
             temp.delete()
