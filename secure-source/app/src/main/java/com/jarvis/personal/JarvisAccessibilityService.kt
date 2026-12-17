@@ -15,22 +15,13 @@ import android.view.accessibility.AccessibilityNodeInfo
 class JarvisAccessibilityService : AccessibilityService() {
     private var foregroundPackage: String = ""
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val wakeCommandReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            val command = intent?.getStringExtra(JarvisWakeService.EXTRA_COMMAND).orEmpty()
-            if (command.isNotBlank() && foregroundPackage != packageName) {
-                executeVoiceCommand(command)
-            }
-        }
-    }
-
     private data class AppRequest(val appName: String, val searchText: String)
 
-    private fun executeVoiceCommand(raw: String) {
-        val request = parseAppRequest(raw) ?: return
+    private fun executeVoiceCommand(raw: String): Boolean {
+        val request = parseAppRequest(raw) ?: return false
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = packageManager.queryIntentActivities(launcher, 0).distinctBy { it.activityInfo.packageName }
-        fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^\\\\p{L}\\\\p{N}]"), "")
+        fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
         val wanted = norm(request.appName)
         val match = apps.mapNotNull { info ->
             val label = info.loadLabel(packageManager).toString()
@@ -44,7 +35,7 @@ class JarvisAccessibilityService : AccessibilityService() {
                 else -> 0
             }
             if (score > 0) Triple(score, label, info) else null
-        }.maxByOrNull { it.first } ?: return
+        }.maxByOrNull { it.first } ?: return false
         try {
             val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setClassName(match.third.activityInfo.packageName, match.third.activityInfo.name)
@@ -53,7 +44,8 @@ class JarvisAccessibilityService : AccessibilityService() {
             if (request.searchText.isNotBlank()) {
                 mainHandler.postDelayed({ performInAppSearch(request.searchText) }, 1800)
             }
-        } catch (_: Exception) { }
+            return true
+        } catch (_: Exception) { return false }
     }
 
     private fun parseAppRequest(raw: String): AppRequest? {
@@ -171,15 +163,11 @@ class JarvisAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
     override fun onServiceConnected() {
         instance = this
-        val filter = IntentFilter(JarvisWakeService.ACTION_COMMAND)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(wakeCommandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else registerReceiver(wakeCommandReceiver, filter)
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event?.packageName?.toString()?.let { foregroundPackage = it }
     }
     override fun onDestroy() {
-        try { unregisterReceiver(wakeCommandReceiver) } catch (_: Exception) {}
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -246,6 +234,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         private const val MAX_SCREEN_TEXT = 2400
         private const val MAX_TYPED_TEXT = 500
         @Volatile private var instance: JarvisAccessibilityService? = null
+        fun executeCommand(raw: String): Boolean = instance?.executeVoiceCommand(raw) ?: false
         fun readScreen(): String = instance?.screenText() ?: ""
         fun clickText(text: String): Boolean = instance?.click(text) ?: false
         fun typeText(text: String): Boolean = instance?.type(text) ?: false
