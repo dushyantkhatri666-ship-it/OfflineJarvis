@@ -275,19 +275,27 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     private fun performFileFolderNavigation(folder: String, attempt: Int = 0) {
-        if (attempt >= 8) {
-            feedback("यह फ़ोल्डर इस File Manager स्क्रीन पर नहीं मिला।")
-            return
+        val segments = folder.split('/').filter { it.isNotBlank() }
+        fun openLevel(index: Int, retries: Int) {
+            if (index >= segments.size) {
+                feedback(folder + " फ़ोल्डर खोल दिया।")
+                return
+            }
+            if (retries >= 8) {
+                feedback("इस File Manager स्क्रीन पर " + segments[index] + " फ़ोल्डर नहीं मिला।")
+                return
+            }
+            val labels = AppKnowledge.fileFolderLabels(segments[index])
+            if (labels.any { click(it) }) {
+                mainHandler.postDelayed({ openLevel(index + 1, 0) }, 700)
+            } else {
+                if (retries == 0) {
+                    click("Internal storage") || click("Phone storage") || click("आंतरिक संग्रहण")
+                }
+                mainHandler.postDelayed({ openLevel(index, retries + 1) }, 650)
+            }
         }
-        val labels = AppKnowledge.fileFolderLabels(folder)
-        if (labels.any { click(it) }) {
-            feedback(folder + " फ़ोल्डर खोलने की कोशिश की।")
-            return
-        }
-        if (attempt == 0 && labels.none { it.equals("Internal storage", true) }) {
-            click("Internal storage") || click("Phone storage") || click("आंतरिक संग्रहण")
-        }
-        mainHandler.postDelayed({ performFileFolderNavigation(folder, attempt + 1) }, 650)
+        openLevel(0, attempt)
     }
 
     private fun enterSearchText(query: String, attempt: Int = 0) {
