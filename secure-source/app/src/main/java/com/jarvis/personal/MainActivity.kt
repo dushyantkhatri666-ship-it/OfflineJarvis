@@ -672,7 +672,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (speak) {
             // Keep speech output on Android's system TTS to avoid loading a second
             // large native model alongside Vosk on low-memory (2 GB) phones.
-            tts.speak(message.take(500), TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+            if (::voice.isInitialized && voice.hasOfflineTts()) {
+                voice.speak(message.take(500))
+            } else {
+                tts.speak(message.take(500), TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+            }
         }
     }
 
