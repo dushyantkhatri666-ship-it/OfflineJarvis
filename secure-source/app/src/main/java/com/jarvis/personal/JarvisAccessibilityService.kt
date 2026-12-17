@@ -430,7 +430,31 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             return false
         }
-        val success = walk(root)
+        var success = walk(root)
+        // If visible wording is absent or a label is not clickable, try a stable resource ID
+        // learned from this app's previous non-sensitive screen layouts. Never use old coordinates.
+        if (!success) {
+            val normalizedTarget = wanted.replace(Regex("[^\\p{L}\\p{N}]"), "")
+            val learnedIds = UiLearningMemory.learnedClickableIds(this, foregroundPackage)
+            val candidate = learnedIds.firstOrNull { id ->
+                val normalizedId = id.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
+                normalizedTarget.isNotBlank() && (normalizedId.contains(normalizedTarget) ||
+                    (normalizedTarget in listOf("search", "सर्च", "खोज") && normalizedId.contains("search")))
+            }
+            if (candidate != null) {
+                fun findById(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                    if (node == null || node.isPassword) return null
+                    val id = try { node.viewIdResourceName.orEmpty().substringAfterLast('/') } catch (_: Exception) { "" }
+                    if (id == candidate && node.isClickable) return node
+                    for (i in 0 until node.childCount) {
+                        val found = findById(node.getChild(i))
+                        if (found != null) return found
+                    }
+                    return null
+                }
+                success = findById(root)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            }
+        }
         UiLearningMemory.noteAction(this, foregroundPackage, "click", success)
         return success
     }
@@ -443,7 +467,9 @@ class JarvisAccessibilityService : AccessibilityService() {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
-        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        val success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        UiLearningMemory.noteAction(this, foregroundPackage, "type", success)
+        return success
     }
 
     private fun scroll(direction: String): Boolean {
