@@ -610,7 +610,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showHelp() {
         AlertDialog.Builder(this).setTitle("Jarvis कमांड")
             .setMessage(
-                "Voice: Akshar मॉडल डाउनलोड होने पर हिंदी/Hinglish आवाज़ पहचान Offline चलेगी। मॉडल न होने पर फोन की Speech Recognition इस्तेमाल होगी। Wake Word के बाद Offline आदेश के लिए भी Akshar मॉडल डाउनलोड होना चाहिए।\n\n" +
+                "Voice: भाषा बटन से हिंदी + Hinglish या English चुनें। Akshar मॉडल डाउनलोड होने पर चुनी हुई भाषा Offline पहचानी जाएगी। मॉडल न होने पर फोन की Speech Recognition इस्तेमाल होगी। Wake Word के बाद Offline आदेश के लिए Akshar मॉडल डाउनलोड होना चाहिए।\n\n" +
                 "ऐप: 'WhatsApp खोलो', 'Chrome खोलो', 'Calculator खोलो', 'सभी ऐप दिखाओ'\n\n" +
                 "ऐप में खोज: 'YouTube खोलकर उसमें तारक मेहता सर्च करो' — Accessibility चालू होनी चाहिए। दूसरे installed apps के नाम भी आज़मा सकते हैं।\n\n" +
                 "इंटरनेट खोज: 'इंटरनेट पर सर्च करो राजस्थान की खबरें' — ब्राउज़र में Google Search खुलेगा।\n\n" +
