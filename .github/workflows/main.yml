@@ -56,6 +56,33 @@ jobs:
           ! grep -q 'QUERY_ALL_PACKAGES' project/app/src/main/AndroidManifest.xml
           grep -q 'if (node.isPassword) return' project/app/src/main/java/com/jarvis/personal/JarvisAccessibilityService.kt
           ! grep -q 'putString("api_key"' project/app/src/main/java/com/jarvis/personal/MainActivity.kt
+      - name: Add compact offline Jarvis wake-word model
+        run: |
+          set -euo pipefail
+          MODEL_DIR="project/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+          mkdir -p "$MODEL_DIR"
+          curl -fL --retry 3 --retry-delay 2 -o /tmp/jarvis-kws.tar.bz2 \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2
+          tar -xjf /tmp/jarvis-kws.tar.bz2 -C project/app/src/main/assets/
+          python3 -m pip install --user sentencepiece
+          python3 - <<'PY'
+          import sentencepiece as spm
+          from pathlib import Path
+          root = Path("project/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01")
+          sp = spm.SentencePieceProcessor(model_file=str(root / "bpe.model"))
+          pieces = sp.encode("JARVIS", out_type=str)
+          if not pieces:
+              raise SystemExit("Could not tokenize Jarvis wake word")
+          (root / "keywords.txt").write_text(" ".join(pieces) + " :2.0 #0.25\\n", encoding="utf-8")
+          for name in ["encoder-epoch-12-avg-2-chunk-16-left-64.onnx", "decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "joiner-epoch-12-avg-2-chunk-16-left-64.onnx", "bpe.model", "keywords_raw.txt", "README.md"]:
+              (root / name).unlink(missing_ok=True)
+          import shutil
+          shutil.rmtree(root / "test_wavs", ignore_errors=True)
+          assert (root / "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx").is_file()
+          assert (root / "keywords.txt").stat().st_size > 0
+          print("Jarvis wake word tokens:", pieces)
+          PY
+          du -sh "$MODEL_DIR"
       - name: Publish source for security review
         uses: actions/upload-artifact@v4
         with:

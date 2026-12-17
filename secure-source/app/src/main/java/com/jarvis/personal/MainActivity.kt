@@ -4,6 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.os.Build
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
@@ -27,6 +31,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var input: EditText
     private lateinit var statusText: TextView
     private lateinit var micButton: Button
+    private lateinit var wakeButton: Button
+    private var wakeReceiverRegistered = false
+    private val wakeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val command = intent?.getStringExtra(JarvisWakeService.EXTRA_COMMAND).orEmpty()
+            if (command.isNotBlank()) { input.setText(command); input.setSelection(input.text.length); handle(command) }
+        }
+    }
     private lateinit var tts: TextToSpeech
     private lateinit var voice: OfflineVoiceEngine
     private val prefs by lazy { getSharedPreferences("jarvis_settings", MODE_PRIVATE) }
@@ -88,6 +100,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceRow.addView(micButton, LinearLayout.LayoutParams(0, -2, 1f))
         voiceRow.addView(send, LinearLayout.LayoutParams(0, -2, 1f))
 
+        wakeButton = Button(this).apply {
+            text = if (JarvisWakeService.isRunning) "🔴 Wake Word बंद करें" else "🟢 'Jarvis' Wake Word चालू करें"
+            setOnClickListener { toggleWakeWord() }
+        }
         val modelButton = Button(this).apply {
             text = "Offline Voice Backup मॉडल डाउनलोड करें (लगभग 42 MB)"
             setOnClickListener {
@@ -128,6 +144,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(statusText)
         root.addView(input)
         root.addView(voiceRow)
+        root.addView(wakeButton)
         root.addView(modelButton)
         root.addView(accessibility)
         root.addView(online)
@@ -172,6 +189,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Legacy permission callback for broad Android compatibility")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 8202) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) requestNotificationAndStartWakeWord()
+            else reply("Wake Word के लिए Microphone अनुमति जरूरी है।")
+            return
+        }
+        if (requestCode == 8203) { startWakeWordService(); return }
         if (requestCode == audioPermissionRequest) {
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 micButton.text = "⏹ सुनना बंद"
@@ -179,6 +202,65 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else {
                 reply("हिंदी में आपकी आवाज़ सुनने के लिए Microphone अनुमति चाहिए।")
             }
+        }
+    }
+
+    private fun toggleWakeWord() {
+        if (JarvisWakeService.isRunning) {
+            stopService(Intent(this, JarvisWakeService::class.java))
+            wakeButton.text = "🟢 'Jarvis' Wake Word चालू करें"
+            statusText.text = "Wake Word बंद है।"
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8202)
+        } else requestNotificationAndStartWakeWord()
+    }
+
+    private fun requestNotificationAndStartWakeWord() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8203)
+        } else startWakeWordService()
+    }
+
+    private fun startWakeWordService() {
+        try {
+            val intent = Intent(this, JarvisWakeService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            wakeButton.text = "🔴 Wake Word बंद करें"
+            statusText.text = "Wake Word सेवा शुरू हो रही है…"
+        } catch (e: Exception) { reply("Wake Word शुरू नहीं हुआ: " + (e.message ?: "Android अनुमति नहीं मिली")) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!wakeReceiverRegistered) {
+            val filter = IntentFilter(JarvisWakeService.ACTION_COMMAND)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(wakeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(wakeReceiver, filter)
+            wakeReceiverRegistered = true
+        }
+        if (::wakeButton.isInitialized) wakeButton.text =
+            if (JarvisWakeService.isRunning) "🔴 Wake Word बंद करें" else "🟢 'Jarvis' Wake Word चालू करें"
+        val pending = intent?.getStringExtra(JarvisWakeService.EXTRA_COMMAND).orEmpty()
+        if (pending.isNotBlank()) { intent.removeExtra(JarvisWakeService.EXTRA_COMMAND); input.setText(pending); handle(pending) }
+    }
+
+    override fun onPause() {
+        if (wakeReceiverRegistered) {
+            try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
+            wakeReceiverRegistered = false
+        }
+        super.onPause()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val pending = intent?.getStringExtra(JarvisWakeService.EXTRA_COMMAND).orEmpty()
+        if (pending.isNotBlank() && ::input.isInitialized) {
+            input.setText(pending)
+            intent.removeExtra(JarvisWakeService.EXTRA_COMMAND)
+            handle(pending)
         }
     }
 
@@ -231,6 +313,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             command.contains("ऊपर स्क्रॉल") || command.contains("scroll up") ||
                 command.contains("ऊपर जाओ") -> reply(if (JarvisAccessibilityService.scroll("up")) "ऊपर स्क्रॉल किया।" else "स्क्रॉल नहीं हो पाया।")
             command.contains("वापस") || command == "back" -> globalAction("back")
+            command.contains("notification") || command.contains("नोटिफिकेशन") || command.contains("सूचना पैनल") -> globalAction("notifications")
+            command.contains("quick settings") || command.contains("क्विक सेटिंग") -> globalAction("quick_settings")
+            command.contains("recent apps") || command.contains("हाल के ऐप") -> globalAction("recents")
+            command.contains("power menu") || command.contains("पावर मेन्यू") -> globalAction("power")
+            command.contains("lock screen") || command.contains("फोन लॉक") -> globalAction("lock")
             command.contains("होम स्क्रीन") || command == "home" || command == "होम" -> globalAction("home")
             command.contains("समय") || command == "time" -> {
                 val time = SimpleDateFormat("hh:mm a", Locale("hi", "IN")).format(Date())
@@ -293,7 +380,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         var wantedText = query.lowercase(Locale.ROOT)
         listOf(
             "खोल दो", "खोलो", "खोलना", "ओपन करो", "ओपन", "open", "launch", "start",
-            "चालू करो", "चालू कर", "में जाओ", "पर जाओ", "जाओ", "ऐप", "app", "please"
+            "चालू करो", "चालू कर", "में जाओ", "पर जाओ", "जाओ", "ऐप", "please"
         ).forEach { wantedText = wantedText.replace(it, " ") }
 
         val aliases = listOf(
@@ -312,6 +399,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         aliases.forEach { (spoken, canonical) ->
             wantedText = wantedText.replace(spoken, " $canonical ")
         }
+        wantedText = wantedText.replace(Regex("\\bapp\\b"), " ")
         val wanted = normalize(wantedText)
         if (wanted.isBlank()) {
             reply("कौन-सा ऐप खोलना है? ऐप का नाम बोलें।")

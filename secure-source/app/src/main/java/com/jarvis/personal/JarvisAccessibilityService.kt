@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.os.Bundle
+import android.graphics.PixelFormat
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -89,6 +91,11 @@ class JarvisAccessibilityService : AccessibilityService() {
             return when (action) {
                 "back" -> service.performGlobalAction(GLOBAL_ACTION_BACK)
                 "home" -> service.performGlobalAction(GLOBAL_ACTION_HOME)
+                "notifications" -> service.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                "quick_settings" -> service.performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+                "recents" -> service.performGlobalAction(GLOBAL_ACTION_RECENTS)
+                "power" -> service.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+                "lock" -> if (android.os.Build.VERSION.SDK_INT >= 28) service.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
                 else -> false
             }
         }
