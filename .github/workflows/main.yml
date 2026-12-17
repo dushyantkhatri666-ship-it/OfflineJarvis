@@ -27,11 +27,23 @@ jobs:
           mkdir project
           unzip -q OfflineJarvis-Full.zip -d project
           test -f project/settings.gradle.kts
-      - name: Apply hardened Android source
+      - name: Add Sherpa ONNX Android runtime
+        run: |
+          mkdir -p project/app/libs
+          curl -fL --retry 3 --retry-delay 2 \
+            -o project/app/libs/sherpa-onnx-2.0.4.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+          test "$(stat -c%s project/app/libs/sherpa-onnx-2.0.4.aar)" -gt 10000000
+      - name: Apply Jarvis source and voice dependencies
         run: |
           test -f secure-source/app/src/main/AndroidManifest.xml
           cp -R secure-source/app/src/main/. project/app/src/main/
-          echo "Hardened Android source applied."
+          cp secure-source/app/build.gradle.kts project/app/build.gradle.kts
+          cp secure-source/settings.gradle.kts project/settings.gradle.kts
+          echo "Jarvis source and Hindi voice dependencies applied."
+          grep -q 'RECORD_AUDIO' project/app/src/main/AndroidManifest.xml
+          grep -q 'OfflineVoiceEngine' project/app/src/main/java/com/jarvis/personal/MainActivity.kt
+          grep -q 'vits-piper-hi_IN-pratham-medium-int8' project/app/src/main/java/com/jarvis/personal/OfflineVoiceEngine.kt
           grep -q 'allowBackup="false"' project/app/src/main/AndroidManifest.xml
           ! grep -q 'QUERY_ALL_PACKAGES' project/app/src/main/AndroidManifest.xml
           grep -q 'if (node.isPassword) return' project/app/src/main/java/com/jarvis/personal/JarvisAccessibilityService.kt
@@ -44,6 +56,7 @@ jobs:
             project/app/src/main/**
             project/app/build.gradle.kts
             project/gradle.properties
+            project/settings.gradle.kts
           if-no-files-found: error
           retention-days: 1
       - uses: gradle/actions/setup-gradle@v4
