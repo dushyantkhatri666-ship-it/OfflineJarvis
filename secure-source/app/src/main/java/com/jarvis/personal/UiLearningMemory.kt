@@ -78,6 +78,24 @@ object UiLearningMemory {
         } catch (_: Exception) { }
     }
 
+    fun learnedEditableIds(context: Context, packageName: String): Set<String> {
+        return try {
+            val all = JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_APPS, "{}") ?: "{}")
+            val screens = all.optJSONObject(packageName)?.optJSONArray("screens") ?: return emptySet()
+            val ids = LinkedHashSet<String>()
+            for (i in 0 until screens.length()) {
+                val nodes = screens.optJSONObject(i)?.optJSONArray("nodes") ?: continue
+                for (j in 0 until nodes.length()) {
+                    val node = nodes.optJSONObject(j) ?: continue
+                    val id = node.optString("id")
+                    if (node.optBoolean("edit") && id.isNotBlank()) ids.add(id)
+                }
+            }
+            ids
+        } catch (_: Exception) { emptySet() }
+    }
+
     fun describe(context: Context, packageName: String): String {
         return try {
             val all = JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
