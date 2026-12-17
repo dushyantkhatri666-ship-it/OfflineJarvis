@@ -69,9 +69,6 @@ class JarvisAccessibilityService : AccessibilityService() {
             startActivity(launch)
         } catch (_: Exception) { }
     }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Screen content is inspected only after an explicit command from the user.
-    }
     override fun onInterrupt() {}
     override fun onServiceConnected() {
         instance = this
