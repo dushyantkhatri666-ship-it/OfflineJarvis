@@ -114,23 +114,49 @@ class OfflineVoiceEngine(
                 speechService = service
                 listening = true
                 val utteranceDelivered = AtomicBoolean(false)
-                fun deliverUtterance(hypothesis: String?) {
-                    val text = parseText(hypothesis)
-                    if (text.isBlank() || !utteranceDelivered.compareAndSet(false, true)) return
-                    // Stop recording as soon as Vosk detects a pause/end-of-phrase.
-                    // This releases the microphone and avoids leaving the recognizer
-                    // running in the background on low-memory phones.
-                    try { service.stop() } catch (_: Exception) {}
-                    worker.execute { cleanupRecognizer() }
-                    main.post { onRecognized(text) }
+                val completedSegments = StringBuilder()
+                var pauseRunnable: Runnable? = null
+
+                fun scheduleAfterSilence(delayMs: Long) {
+                    pauseRunnable?.let { main.removeCallbacks(it) }
+                    val task = Runnable {
+                        val finalText = completedSegments.toString().trim()
+                        if (finalText.isNotBlank() && utteranceDelivered.compareAndSet(false, true)) {
+                            // Stop and release the native recognizer off the UI thread.
+                            worker.execute {
+                                try { service.stop() } catch (_: Exception) {}
+                                cleanupRecognizer()
+                            }
+                            onRecognized(finalText)
+                        }
+                    }
+                    pauseRunnable = task
+                    main.postDelayed(task, delayMs)
                 }
+
                 service.startListening(object : RecognitionListener {
-                    override fun onPartialResult(hypothesis: String?) {}
+                    override fun onPartialResult(hypothesis: String?) {
+                        val partial = parsePartial(hypothesis)
+                        if (partial.isNotBlank()) {
+                            // A new word arrived: restart the 2-second silence window.
+                            scheduleAfterSilence(2000L)
+                        }
+                    }
                     override fun onResult(hypothesis: String?) {
-                        deliverUtterance(hypothesis)
+                        val segment = parseText(hypothesis)
+                        if (segment.isNotBlank()) {
+                            if (completedSegments.isNotEmpty()) completedSegments.append(" ")
+                            completedSegments.append(segment)
+                            scheduleAfterSilence(2000L)
+                        }
                     }
                     override fun onFinalResult(hypothesis: String?) {
-                        deliverUtterance(hypothesis)
+                        val segment = parseText(hypothesis)
+                        if (segment.isNotBlank() && !utteranceDelivered.get()) {
+                            if (completedSegments.isNotEmpty()) completedSegments.append(" ")
+                            completedSegments.append(segment)
+                        }
+                        scheduleAfterSilence(2000L)
                     }
                     override fun onError(exception: Exception?) {
                         status("आवाज़ पहचान में समस्या: ${exception?.message ?: "माइक जाँचें"}")
@@ -372,6 +398,11 @@ class OfflineVoiceEngine(
     private fun parseText(json: String?): String {
         if (json.isNullOrBlank()) return ""
         return try { JSONObject(json).optString("text", "").trim() } catch (_: Exception) { "" }
+    }
+
+    private fun parsePartial(json: String?): String {
+        if (json.isNullOrBlank()) return ""
+        return try { JSONObject(json).optString("partial", "").trim() } catch (_: Exception) { "" }
     }
 
     private fun status(message: String) {
