@@ -31,6 +31,8 @@ class JarvisWakeService : Service() {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var running = false
     @Volatile private var recording = false
+    // Keep wake-word capture and command recognition from opening the mic together.
+    @Volatile private var commandInProgress = false
     private var recorder: AudioRecord? = null
     private var spotter: KeywordSpotter? = null
     private var commandRecognizer: SpeechRecognizer? = null
@@ -76,7 +78,7 @@ class JarvisWakeService : Service() {
                 maxActivePaths = 4, keywordsScore = 2.0f, keywordsThreshold = 0.25f, numTrailingBlanks = 2)
             spotter = KeywordSpotter(assetManager = assets, config = config)
             while (running) {
-                if (commandRecognizer != null) { Thread.sleep(200); continue }
+                if (commandInProgress || commandRecognizer != null) { Thread.sleep(200); continue }
                 val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 if (min <= 0) error("माइक्रोफोन उपलब्ध नहीं")
                 val audio = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
@@ -95,8 +97,12 @@ class JarvisWakeService : Service() {
                             while (spotter!!.isReady(stream)) {
                                 spotter!!.decode(stream)
                                 if (spotter!!.getResult(stream).keyword.isNotBlank()) {
-                                    spotter!!.reset(stream); recording = false
-                                    main.post { onWakeWordDetected() }; break
+                                    spotter!!.reset(stream)
+                                    // Set this before AudioRecord is released to prevent a mic race.
+                                    commandInProgress = true
+                                    recording = false
+                                    main.post { onWakeWordDetected() }
+                                    break
                                 }
                             }
                         }
@@ -118,7 +124,11 @@ class JarvisWakeService : Service() {
     private fun onWakeWordDetected() {
         if (!running || commandRecognizer != null) return
         updateNotification("Jarvis सक्रिय हुआ — अब अपना आदेश बोलें")
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) { updateNotification("Jarvis जाग गया। ऐप खोलकर माइक दबाएँ।"); return }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            commandInProgress = false
+            updateNotification("Jarvis जाग गया, लेकिन फोन की Speech सेवा उपलब्ध नहीं है।")
+            return
+        }
         try {
             val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
             commandRecognizer = recognizer
@@ -151,13 +161,18 @@ class JarvisWakeService : Service() {
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
             }
             recognizer.startListening(request)
-        } catch (_: Exception) { releaseCommandRecognizer(); updateNotification("Jarvis जाग गया, Speech सेवा उपलब्ध नहीं।") }
+        } catch (e: Exception) {
+            releaseCommandRecognizer()
+            commandInProgress = false
+            updateNotification("Speech सेवा शुरू नहीं हुई: " + (e.message ?: "फिर कोशिश करें"))
+        }
     }
 
     private fun releaseCommandRecognizer() {
         try { commandRecognizer?.cancel() } catch (_: Exception) {}
         try { commandRecognizer?.destroy() } catch (_: Exception) {}
         commandRecognizer = null
+        commandInProgress = false
     }
 
     private fun showCommandNotification() {
@@ -195,7 +210,7 @@ class JarvisWakeService : Service() {
 
     override fun onDestroy() {
         try { unregisterReceiver(feedbackReceiver) } catch (_: Exception) {}
-        running = false; recording = false
+        running = false; recording = false; commandInProgress = false
         try { recorder?.stop() } catch (_: Exception) {}
         try { recorder?.release() } catch (_: Exception) {}
         recorder = null
