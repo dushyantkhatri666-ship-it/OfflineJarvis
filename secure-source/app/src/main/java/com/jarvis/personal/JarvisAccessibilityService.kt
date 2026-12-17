@@ -15,6 +15,17 @@ import android.view.accessibility.AccessibilityNodeInfo
 class JarvisAccessibilityService : AccessibilityService() {
     private var foregroundPackage: String = ""
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val wakeCommandReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val command = intent?.getStringExtra(JarvisWakeService.EXTRA_COMMAND).orEmpty()
+            // The foreground Activity handles its own broadcast; this path handles commands
+            // while Jarvis is in the background.
+            if (command.isNotBlank() && foregroundPackage != packageName) {
+                executeVoiceCommand(command)
+            }
+        }
+    }
+
     private data class AppRequest(val appName: String, val searchText: String)
 
     private fun executeVoiceCommand(raw: String): Boolean {
@@ -193,11 +204,15 @@ class JarvisAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
     override fun onServiceConnected() {
         instance = this
+        val filter = IntentFilter(JarvisWakeService.ACTION_COMMAND)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(wakeCommandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(wakeCommandReceiver, filter)
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event?.packageName?.toString()?.let { foregroundPackage = it }
     }
     override fun onDestroy() {
+        try { unregisterReceiver(wakeCommandReceiver) } catch (_: Exception) {}
         if (instance === this) instance = null
         super.onDestroy()
     }
