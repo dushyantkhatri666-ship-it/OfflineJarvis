@@ -1,26 +1,18 @@
 package com.jarvis.personal
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
-/**
- * This service is only queried when the user explicitly invokes a phone-control
- * command from the Jarvis app. It does not collect events or send screen data
- * to a server.
- */
 class JarvisAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Deliberately do not inspect, store, or forward accessibility events.
+        // Screen content is inspected only after an explicit command from the user.
     }
-
     override fun onInterrupt() {}
-
-    override fun onServiceConnected() {
-        instance = this
-    }
-
+    override fun onServiceConnected() { instance = this }
     override fun onDestroy() {
         if (instance === this) instance = null
         super.onDestroy()
@@ -29,24 +21,15 @@ class JarvisAccessibilityService : AccessibilityService() {
     private fun screenText(): String {
         val root = rootInActiveWindow ?: return ""
         val out = StringBuilder()
-
         fun walk(node: AccessibilityNodeInfo?) {
-            if (node == null || out.length >= MAX_SCREEN_TEXT) return
-
-            // Never read the contents of password fields.
-            if (node.isPassword) return
-
-            val text = node.text?.toString()
-            if (!text.isNullOrBlank()) {
-                out.append(text.take(180)).append(". ")
-            }
-
-            for (index in 0 until node.childCount) {
+            if (node == null || out.length >= MAX_SCREEN_TEXT || node.isPassword) return
+            val value = node.text?.toString()
+            if (!value.isNullOrBlank()) out.append(value.take(180)).append(". ")
+            for (i in 0 until node.childCount) {
                 if (out.length >= MAX_SCREEN_TEXT) break
-                walk(node.getChild(index))
+                walk(node.getChild(i))
             }
         }
-
         walk(root)
         return out.toString().take(MAX_SCREEN_TEXT)
     }
@@ -58,9 +41,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         for (node in nodes) {
             var current: AccessibilityNodeInfo? = node
             while (current != null) {
-                if (current.isClickable) {
-                    return current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                }
+                if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
                 current = current.parent
             }
         }
@@ -73,42 +54,36 @@ class JarvisAccessibilityService : AccessibilityService() {
         val node = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
         if (node.isPassword) return false
         val args = Bundle().apply {
-            putCharSequence(
-                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                value
-            )
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
-    private fun scroll(): Boolean {
+    private fun scroll(direction: String): Boolean {
         val root = rootInActiveWindow ?: return false
-
         fun findScrollable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
             if (node == null) return null
             if (node.isScrollable) return node
-            for (index in 0 until node.childCount) {
-                val found = findScrollable(node.getChild(index))
+            for (i in 0 until node.childCount) {
+                val found = findScrollable(node.getChild(i))
                 if (found != null) return found
             }
             return null
         }
-
-        return findScrollable(root)?.performAction(
-            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-        ) ?: false
+        val node = findScrollable(root) ?: return false
+        val action = if (direction == "up") AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        return node.performAction(action)
     }
 
     companion object {
-        private const val MAX_SCREEN_TEXT = 1600
+        private const val MAX_SCREEN_TEXT = 2400
         private const val MAX_TYPED_TEXT = 500
         @Volatile private var instance: JarvisAccessibilityService? = null
-
         fun readScreen(): String = instance?.screenText() ?: ""
         fun clickText(text: String): Boolean = instance?.click(text) ?: false
         fun typeText(text: String): Boolean = instance?.type(text) ?: false
-        fun scrollDown(): Boolean = instance?.scroll() ?: false
-
+        fun scroll(direction: String): Boolean = instance?.scroll(direction) ?: false
         fun global(action: String): Boolean {
             val service = instance ?: return false
             return when (action) {
