@@ -423,11 +423,27 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             return null
         }
-        // First submit through the focused search editor's IME action. This avoids
-        // accidentally tapping YouTube's voice-search microphone icon.
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        val editor = focused?.takeIf { it.isEditable && !it.isPassword }
-        if (editor != null && editor.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)) return
+        // Include resource IDs in the label so voice-search controls can be rejected.
+        fun findSafeSearchButton(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            val label = (node.text?.toString().orEmpty() + " " +
+                node.contentDescription?.toString().orEmpty() + " " +
+                node.hintText?.toString().orEmpty() + " " +
+                node.viewIdResourceName.orEmpty()).lowercase(Locale.ROOT)
+            val isVoiceControl = listOf("voice", "microphone", "mic", "voice_search",
+                "search_with_voice", "आवाज़", "आवाज", "माइक").any { label.contains(it) }
+            val isKnownTextSearch = label.contains("search_button") ||
+                label.contains("search_submit") || label.trim() == "search" ||
+                label.trim() == "खोज" || label.trim() == "सर्च"
+            if (node.isClickable && !node.isEditable && !isVoiceControl && isKnownTextSearch) return node
+            for (i in 0 until node.childCount) {
+                val found = findSafeSearchButton(node.getChild(i))
+                if (found != null) return found
+            }
+            return null
+        }
+        val safeButton = findSafeSearchButton(root)
+        if (safeButton != null && safeButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
         val button = findButton(root)
         if (button != null && button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
         mainHandler.postDelayed({ submitInAppSearch(query, attempt + 1) }, 400)
