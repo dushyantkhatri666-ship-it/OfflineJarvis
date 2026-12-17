@@ -33,10 +33,10 @@ Java_com_jarvis_personal_AksharEngine_nativeLoad(JNIEnv* env, jclass, jbyteArray
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_jarvis_personal_AksharEngine_nativeTranscribe(
     JNIEnv* env, jclass, jfloatArray audio, jstring language, jstring keywords) {
-    if (!audio) return env->NewStringUTF("{\\"error\\":\\"no audio\\"}");
+    if (!audio) return env->NewStringUTF("{\"error\":\"no audio\"}");
     const jsize count = env->GetArrayLength(audio);
     if (count <= 0 || count > kMaxSamples)
-        return env->NewStringUTF("{\\"error\\":\\"clip length out of range\\"}");
+        return env->NewStringUTF("{\"error\":\"clip length out of range\"}");
     std::vector<float> pcm(static_cast<size_t>(count));
     env->GetFloatArrayRegion(audio, 0, count, pcm.data());
     if (env->ExceptionCheck()) return nullptr;
@@ -57,12 +57,12 @@ Java_com_jarvis_personal_AksharEngine_nativeTranscribe(
     if (bias) env->ReleaseStringUTFChars(keywords, bias);
     if (lang) env->ReleaseStringUTFChars(language, lang);
     if (result < 0) {
-        std::string json = "{\\"error\\":\\"";
+        std::string json = "{\"error\":\"";
         for (unsigned char c : errorText) {
-            if (c == '"' || c == '\\\\') json += '\\\\';
+            if (c == '"' || c == '\\') json += '\\';
             if (c >= 0x20) json += static_cast<char>(c);
         }
-        json += "\\"}";
+        json += "\"}";
         return env->NewStringUTF(json.c_str());
     }
     output.back() = 0;
