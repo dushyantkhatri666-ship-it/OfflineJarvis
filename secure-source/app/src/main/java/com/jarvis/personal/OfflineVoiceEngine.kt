@@ -63,6 +63,7 @@ class OfflineVoiceEngine(
     @Volatile private var stopAksharRequested = false
     @Volatile private var aksharRecordingThread: Thread? = null
     @Volatile private var phonemizerReady = false
+    @Volatile var recognitionLanguage: String = "hi"
 
     fun hasOfflineTts(): Boolean = locateTtsFiles() != null
 
@@ -479,7 +480,7 @@ class OfflineVoiceEngine(
             }
             if (capturedCount > 0) {
                 status("Akshar आपकी बात समझ रहा है…")
-                transcript = AksharEngine.transcribe(modelFile, captured.copyOf(capturedCount))
+                transcript = AksharEngine.transcribe(modelFile, captured.copyOf(capturedCount), recognitionLanguage)
             }
         } catch (e: Exception) {
             failure = e.message ?: "आवाज़ पहचान में समस्या"
