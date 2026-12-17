@@ -147,7 +147,6 @@ class JarvisWakeService : Service() {
     private fun showCommandNotification(command: String) {
         val launch = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(EXTRA_COMMAND, command)
         val pending = PendingIntent.getActivity(this, 1002, launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID,
