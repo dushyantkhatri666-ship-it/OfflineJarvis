@@ -97,8 +97,11 @@ class JarvisAccessibilityService : AccessibilityService() {
             lower.contains("होम स्क्रीन") || lower == "home" || lower == "होम" ->
                 feedback(if (performGlobalAction(GLOBAL_ACTION_HOME)) "होम स्क्रीन खोल रहा हूँ।" else "Home नहीं खुल पाया।")
             lower.contains("स्क्रीन पढ़") || lower.contains("स्क्रीन पर क्या") ||
-                lower.contains("क्या दिख") || lower.contains("read screen") ->
-                feedback(screenText().ifBlank { "इस स्क्रीन का टेक्स्ट पढ़ नहीं पाया।" })
+                lower.contains("क्या दिख") || lower.contains("read screen") -> {
+                val visibleText = screenText()
+                feedback(if (visibleText.isBlank()) "इस स्क्रीन का टेक्स्ट पढ़ नहीं पाया।"
+                    else "स्क्रीन पर टेक्स्ट मिला। उसे सुरक्षित रूप से देखने के लिए Jarvis ऐप खोलें।")
+            }
             lower.startsWith("क्लिक ") || lower.startsWith("दबाओ ") ||
                 lower.startsWith("click ") || lower.startsWith("tap text ") -> {
                 val target = command.substringAfter(' ').trim()
