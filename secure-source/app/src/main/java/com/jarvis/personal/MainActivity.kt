@@ -116,11 +116,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { toggleWakeWord() }
         }
         val modelButton = Button(this).apply {
-            text = "Offline Voice Backup मॉडल डाउनलोड करें (लगभग 42 MB)"
+            text = "Offline Voice मॉडल डाउनलोड करें"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Offline Voice Backup")
-                    .setMessage("अगर फोन की अपनी Voice Recognition उपलब्ध नहीं है या इंटरनेट नहीं है, तो बैकअप के लिए लगभग 42 MB मॉडल डाउनलोड करें। सामान्य ऑनलाइन Voice Recognition के लिए यह डाउनलोड जरूरी नहीं है।")
+                    .setMessage("यह डाउनलोड स्थानीय Hindi/Hinglish आवाज़ पहचान और Offline हिंदी बोलने की आवाज़ तैयार करता है। Wake Word के बाद Offline कमांड पहचानने के लिए ARM64 Akshar मॉडल भी जरूरी है। डाउनलोड के लिए इंटरनेट और पर्याप्त स्टोरेज चाहिए।")
                     .setPositiveButton("डाउनलोड करें") { _, _ -> voice.downloadModels() }
                     .setNegativeButton("अभी नहीं", null)
                     .show()
@@ -222,6 +222,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             stopService(Intent(this, JarvisWakeService::class.java))
             wakeButton.text = "🟢 'Jarvis' Wake Word चालू करें"
             statusText.text = "Wake Word बंद है।"
+        } else if (!voice.hasOfflineCommandModel()) {
+            AlertDialog.Builder(this)
+                .setTitle("Offline Voice मॉडल चाहिए")
+                .setMessage("Wake Word के बाद बिना इंटरनेट कमांड सुनने के लिए पहले Offline Voice मॉडल डाउनलोड करें।")
+                .setPositiveButton("मॉडल डाउनलोड करें") { _, _ -> voice.downloadModels() }
+                .setNegativeButton("रद्द", null)
+                .show()
         } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8202)
         } else requestNotificationAndStartWakeWord()
