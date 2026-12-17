@@ -348,8 +348,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             command.startsWith("क्लिक ") || command.startsWith("दबाओ ") ||
                 command.startsWith("click ") || command.startsWith("tap text ") -> {
-                val target = query.substringAfter(' ').trim()
-                reply(if (JarvisAccessibilityService.clickText(target)) target + " पर क्लिक कर दिया।" else target + " स्क्रीन पर नहीं मिला।")
+                val target = when {
+                    query.startsWith("tap text ", ignoreCase = true) -> query.substringAfter("tap text ", ignoreCase = true).trim()
+                    query.startsWith("click text ", ignoreCase = true) -> query.substringAfter("click text ", ignoreCase = true).trim()
+                    query.startsWith("click ", ignoreCase = true) -> query.substringAfter("click ", ignoreCase = true).trim()
+                    else -> query.substringAfter(' ').trim()
+                }
+                reply(if (target.isNotBlank() && JarvisAccessibilityService.clickText(target)) target + " पर क्लिक कर दिया।" else target + " स्क्रीन पर नहीं मिला।")
             }
             VoiceTextCommand.isCommand(query) -> {
                 val value = VoiceTextCommand.extract(query)
@@ -668,7 +673,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun confirmOnlineSend(endpoint: String, model: String, question: String) {
         AlertDialog.Builder(this).setTitle("Online AI को सवाल भेजें?")
-            .setMessage("यह सवाल इंटरनेट के जरिए AI सर्वर को भेजा जाएगा। स्क्रीन की जानकारी अपने-आप शामिल नहीं होगी।\n\n" + question.take(500))
+            .setMessage("यह सवाल, हाल की बातचीत के कुछ संदेश और आपकी सेव की हुई लोकल मेमोरी इंटरनेट के जरिए AI सर्वर को भेजे जा सकते हैं ताकि जवाब में संदर्भ रहे। स्क्रीन की जानकारी अपने-आप शामिल नहीं होगी।\n\nसवाल: " + question.take(500))
             .setPositiveButton("भेजें") { _, _ -> askOnline(endpoint, model, onlineApiKey, question) }
             .setNegativeButton("रद्द", null).show()
     }
