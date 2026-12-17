@@ -61,7 +61,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, 8, 0, 12)
         }
         statusText = TextView(this).apply {
-            text = if (voice.modelsReady()) "हिंदी Offline Voice तैयार है।" else "पहली बार हिंदी Voice मॉडल डाउनलोड करें।"
+            text = if (voice.modelsReady()) "फोन की Voice Recognition तैयार है।" else "Offline Voice backup मॉडल डाउनलोड करें।"
             textSize = 13f
             setPadding(4, 4, 4, 8)
         }
@@ -89,11 +89,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceRow.addView(send, LinearLayout.LayoutParams(0, -2, 1f))
 
         val modelButton = Button(this).apply {
-            text = "Offline Hinglish Voice मॉडल डाउनलोड करें (लगभग 42 MB)"
+            text = "Offline Voice Backup मॉडल डाउनलोड करें (लगभग 42 MB)"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("हिंदी Offline Voice मॉडल")
-                    .setMessage("पहली बार समर्थित ARM64 फोन पर लगभग 42 MB डाउनलोड होगा: Akshar Hinglish पहचान मॉडल और आवाज़ मॉडल। डाउनलोड के बाद आवाज़ पहचान इंटरनेट के बिना चलेगी।")
+                    .setTitle("Offline Voice Backup")
+                    .setMessage("अगर फोन की अपनी Voice Recognition उपलब्ध नहीं है या इंटरनेट नहीं है, तो बैकअप के लिए लगभग 42 MB मॉडल डाउनलोड करें। सामान्य ऑनलाइन Voice Recognition के लिए यह डाउनलोड जरूरी नहीं है।")
                     .setPositiveButton("डाउनलोड करें") { _, _ -> voice.downloadModels() }
                     .setNegativeButton("अभी नहीं", null)
                     .show()
@@ -154,8 +154,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (!voice.modelsReady()) {
             AlertDialog.Builder(this)
-                .setTitle("हिंदी Voice मॉडल नहीं मिले")
-                .setMessage("पहले हिंदी AI Voice मॉडल डाउनलोड करें। डाउनलोड लगभग 42 MB है।")
+                .setTitle("Voice Recognition उपलब्ध नहीं")
+                .setMessage("फोन की Speech Recognition उपलब्ध नहीं है। Offline Backup मॉडल डाउनलोड करें (लगभग 42 MB)।")
                 .setPositiveButton("डाउनलोड करें") { _, _ -> voice.downloadModels() }
                 .setNegativeButton("रद्द", null)
                 .show()
@@ -347,7 +347,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showHelp() {
         AlertDialog.Builder(this).setTitle("Jarvis कमांड")
             .setMessage(
-                "Voice: हिंदी AI Voice मॉडल डाउनलोड करें, फिर माइक दबाएँ।\n\n" +
+                "Voice: माइक दबाएँ। इंटरनेट पर फोन की Speech Recognition इस्तेमाल होगी; Offline Backup मॉडल वैकल्पिक है।\n\n" +
                 "ऐप: 'WhatsApp खोलो', 'Chrome खोलो', 'खोलो Calculator'\n\n" +
                 "स्क्रीन: 'स्क्रीन पढ़ो', 'क्लिक Search', 'लिखो नमस्ते'\n\n" +
                 "नेविगेशन: 'वापस जाओ', 'होम स्क्रीन', 'नीचे स्क्रॉल', 'ऊपर स्क्रॉल'\n\n" +
