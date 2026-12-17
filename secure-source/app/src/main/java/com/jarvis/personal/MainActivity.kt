@@ -250,33 +250,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun openRequestedApp(query: String) {
         val cleaned = query.lowercase(Locale.ROOT)
-            .removePrefix("खोलो").removePrefix("ओपन").removePrefix("open")
-            .removePrefix("चालू करो").removePrefix("जाओ").trim()
+            .replace("खोलो", "").replace("ओपन", "").replace("open", "")
+            .replace("चालू करो", "").replace("जाओ", "")
             .replace("ऐप", "").replace("app", "").trim()
-        val known = when {
-            cleaned.contains("whatsapp") || cleaned.contains("व्हाट्सएप") -> "whatsapp"
-            cleaned.contains("youtube") || cleaned.contains("यूट्यूब") -> "youtube"
-            cleaned.contains("chrome") || cleaned.contains("क्रोम") -> "chrome"
-            else -> cleaned
+        val targetPackage = when {
+            cleaned.contains("whatsapp") || cleaned.contains("व्हाट्सएप") -> "com.whatsapp"
+            cleaned.contains("youtube music") || cleaned.contains("यूट्यूब म्यूजिक") -> "com.google.android.apps.youtube.music"
+            cleaned.contains("youtube") || cleaned.contains("यूट्यूब") -> "com.google.android.youtube"
+            cleaned.contains("chrome") || cleaned.contains("क्रोम") -> "com.android.chrome"
+            else -> null
         }
-        val launchIntent = packageManager.queryIntentActivities(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
-        ).firstOrNull { info ->
-            val label = info.loadLabel(packageManager).toString().lowercase(Locale.ROOT)
-            val pkg = info.activityInfo.packageName.lowercase(Locale.ROOT)
-            known.isNotBlank() && (label.contains(known) || pkg.contains(known))
-        }?.let { info ->
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                .setClassName(info.activityInfo.packageName, info.activityInfo.name)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launcherIntent = if (targetPackage != null) {
+            packageManager.getLaunchIntentForPackage(targetPackage)
+        } else {
+            val apps = packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+            )
+            val exact = apps.firstOrNull {
+                it.loadLabel(packageManager).toString().equals(cleaned, ignoreCase = true)
+            }
+            exact?.let {
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClassName(it.activityInfo.packageName, it.activityInfo.name)
+            }
         }
-        if (launchIntent != null) {
+        if (launcherIntent != null) {
             try {
-                startActivity(launchIntent)
+                launcherIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launcherIntent)
                 reply("ऐप खोल रहा हूँ।")
             } catch (_: Exception) { reply("यह ऐप नहीं खुल पाया।") }
         } else {
-            reply("उस नाम का ऐप नहीं मिला। ऐप का वही नाम बोलें जो फोन पर दिखता है।")
+            reply("उस नाम का ऐप नहीं मिला।")
         }
     }
 
@@ -406,8 +411,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun reply(message: String, speak: Boolean = true) {
         append("Jarvis: " + message)
         if (speak) {
-            if (::voice.isInitialized && voice.modelsReady()) voice.speak(message)
-            else tts.speak(message.take(1600), TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+            // Keep speech output on Android's system TTS to avoid loading a second
+            // large native model alongside Vosk on low-memory (2 GB) phones.
+            tts.speak(message.take(500), TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
         }
     }
 
