@@ -202,8 +202,11 @@ class OfflineVoiceEngine(
                 }
             } catch (e: Exception) {
                 listening = false
+                try { audioRecorder?.release() } catch (_: Exception) {}
+                audioRecorder = null
+                stopAksharRequested = false
                 cleanupRecognizer()
-                status("हिंदी सुनने वाला मॉडल शुरू नहीं हुआ: ${e.message ?: "त्रुटि"}")
+                status("आवाज़ पहचान शुरू नहीं हुई: ${e.message ?: "त्रुटि"}")
             }
         }
     }
@@ -313,7 +316,8 @@ class OfflineVoiceEngine(
     private fun recordAkshar(modelFile: File, recorder: AudioRecord) {
         val frame = ShortArray(1600) // 100 ms at 16 kHz
         val preRoll = ArrayList<Float>(6400)
-        val captured = ArrayList<Float>(16000 * 8)
+        val captured = FloatArray(16000 * 30)
+        var capturedCount = 0
         var speechStarted = false
         var lastVoiceAt = 0L
         val sessionStartedAt = System.currentTimeMillis()
@@ -343,22 +347,26 @@ class OfflineVoiceEngine(
                     while (preRoll.size > 6400) preRoll.removeAt(0)
                     if (rms >= 0.012f) {
                         speechStarted = true
-                        captured.addAll(preRoll)
+                        for (value in preRoll) {
+                            if (capturedCount < captured.size) captured[capturedCount++] = value
+                        }
                         preRoll.clear()
                         lastVoiceAt = now
                         status("आवाज़ मिली… सुन रहा हूँ।")
                     }
                     if (!speechStarted && now - sessionStartedAt >= 12000L) break
                 } else {
-                    for (value in chunk) captured.add(value)
+                    for (value in chunk) {
+                        if (capturedCount < captured.size) captured[capturedCount++] = value
+                    }
                     if (rms >= 0.012f) lastVoiceAt = now
                     if (now - lastVoiceAt >= 2000L) break
-                    if (captured.size >= 16000 * 30) break
+                    if (capturedCount >= captured.size) break
                 }
             }
-            if (captured.isNotEmpty()) {
+            if (capturedCount > 0) {
                 status("Akshar आपकी बात समझ रहा है…")
-                transcript = AksharEngine.transcribe(modelFile, captured.toFloatArray())
+                transcript = AksharEngine.transcribe(modelFile, captured.copyOf(capturedCount))
             }
         } catch (e: Exception) {
             failure = e.message ?: "आवाज़ पहचान में समस्या"
