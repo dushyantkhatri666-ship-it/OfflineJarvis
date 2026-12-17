@@ -176,7 +176,12 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     private fun parseAppRequest(raw: String): AppRequest? {
-        val text = raw.lowercase(Locale.ROOT)
+        val text = raw.lowercase(Locale.ROOT).trim()
+        val hasAction = listOf(
+            "खोल", "ओपन", "open", "launch", "start", "जाओ",
+            "search", "सर्च", "खोज", "ढूंढ", "ढूँढ"
+        ).any { text.contains(it) }
+        if (!hasAction) return null
         val appAliases = AppKnowledge.aliases.sortedByDescending { it.first.length }
         val matchedAlias = appAliases.firstOrNull { text.contains(it.first) }
             ?: packageManager.queryIntentActivities(
