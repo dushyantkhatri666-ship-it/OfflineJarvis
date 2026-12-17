@@ -467,7 +467,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val labels = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("फोन में उपलब्ध ऐप (\${labels.size})")
+            .setTitle("फोन में उपलब्ध ऐप (${labels.size})")
             .setItems(labels) { _, which ->
                 launchResolvedApp(apps[which], labels[which])
             }
