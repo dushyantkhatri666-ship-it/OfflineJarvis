@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Offline Jarvis</string>
+    <string name="accessibility_description">Jarvis accesses visible screen text only when you explicitly ask it to read the screen or perform a requested action. It does not collect or send screen content automatically.</string>
+</resources>
