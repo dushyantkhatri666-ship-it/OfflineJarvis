@@ -89,11 +89,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         voiceRow.addView(send, LinearLayout.LayoutParams(0, -2, 1f))
 
         val modelButton = Button(this).apply {
-            text = "हिंदी AI Voice मॉडल डाउनलोड करें (लगभग 63 MB)"
+            text = "Offline Hinglish Voice मॉडल डाउनलोड करें (लगभग 42 MB)"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("हिंदी Offline Voice मॉडल")
-                    .setMessage("पहली बार लगभग 63 MB डेटा डाउनलोड होगा। इसमें हिंदी आवाज़ पहचान और हिंदी में बोलने के मॉडल हैं। डाउनलोड के बाद ये दोनों सुविधाएँ इंटरनेट के बिना चलेंगी।")
+                    .setMessage("पहली बार समर्थित ARM64 फोन पर लगभग 42 MB डाउनलोड होगा: Akshar Hinglish पहचान मॉडल और आवाज़ मॉडल। डाउनलोड के बाद आवाज़ पहचान इंटरनेट के बिना चलेगी।")
                     .setPositiveButton("डाउनलोड करें") { _, _ -> voice.downloadModels() }
                     .setNegativeButton("अभी नहीं", null)
                     .show()
@@ -155,7 +155,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!voice.modelsReady()) {
             AlertDialog.Builder(this)
                 .setTitle("हिंदी Voice मॉडल नहीं मिले")
-                .setMessage("पहले हिंदी AI Voice मॉडल डाउनलोड करें। डाउनलोड लगभग 63 MB है।")
+                .setMessage("पहले हिंदी AI Voice मॉडल डाउनलोड करें। डाउनलोड लगभग 42 MB है।")
                 .setPositiveButton("डाउनलोड करें") { _, _ -> voice.downloadModels() }
                 .setNegativeButton("रद्द", null)
                 .show()
@@ -347,7 +347,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "नेविगेशन: 'वापस जाओ', 'होम स्क्रीन', 'नीचे स्क्रॉल', 'ऊपर स्क्रॉल'\n\n" +
                 "मेमोरी: 'याद रखो मेरा पसंदीदा रंग नीला है', 'मुझे क्या याद है'\n\n" +
                 "बातचीत: Online AI सेटिंग में HTTPS API endpoint, model और API key भरें।\n\n" +
-                "Voice credits: Piper Pratham Hindi (CC BY-NC-SA 4.0); Vosk Hindi Small (Apache 2.0)."
+                "Voice credits: AksharSTT Lite v4 (Apache 2.0); Piper Pratham Hindi (CC BY-NC-SA 4.0); Vosk Hindi fallback (Apache 2.0)."
             ).setPositiveButton("ठीक है", null).show()
     }
 
