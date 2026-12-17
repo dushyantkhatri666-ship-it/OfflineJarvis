@@ -134,7 +134,7 @@ class JarvisWakeService : Service() {
                     releaseCommandRecognizer()
                     if (words.isNotBlank()) {
                         sendBroadcast(Intent(ACTION_COMMAND).setPackage(packageName).putExtra(EXTRA_COMMAND, words))
-                        showCommandNotification(words)
+                        showCommandNotification()
                     } else updateNotification("आदेश नहीं मिला। फिर 'Jarvis' कहें।")
                 }
                 override fun onPartialResults(partialResults: android.os.Bundle?) {}
@@ -160,7 +160,7 @@ class JarvisWakeService : Service() {
         commandRecognizer = null
     }
 
-    private fun showCommandNotification(command: String) {
+    private fun showCommandNotification() {
         val launch = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(this, 1002, launch,
