@@ -34,10 +34,33 @@ jobs:
         run: |
           cd project
           gradle assembleDebug --stacktrace
+      - name: Diagnose APK compatibility and signature
+        run: |
+          APK="$(find project/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          test -n "$APK"
+          {
+            echo "APK file: $APK"
+            ls -lh "$APK"
+            echo
+            echo "=== Android package details ==="
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
+            echo
+            echo "=== APK signature verification ==="
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+            echo
+            echo "=== APK analyzer manifest ==="
+            "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest min-sdk "$APK" || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest target-sdk "$APK" || true
+          } | tee apk-diagnostics.txt
       - uses: actions/upload-artifact@v4
         with:
           name: OfflineJarvis-APK
           path: project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
-          
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OfflineJarvis-Diagnostics
+          path: apk-diagnostics.txt
+          if-no-files-found: error
+          retention-days: 7
