@@ -14,41 +14,25 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 class JarvisAccessibilityService : AccessibilityService() {
     private var foregroundPackage: String = ""
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val wakeCommandReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val command = intent?.getStringExtra(JarvisWakeService.EXTRA_COMMAND).orEmpty()
-            // MainActivity handles commands itself while it is visible. When another
-            // app is foreground, execute the spoken app-launch request here.
             if (command.isNotBlank() && foregroundPackage != packageName) {
-                launchAppFromVoice(command)
+                executeVoiceCommand(command)
             }
         }
     }
 
-    private fun launchAppFromVoice(raw: String) {
-        fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
-        var wantedText = raw.lowercase(Locale.ROOT)
-        val aliases = listOf(
-            "व्हाट्सएप" to "whatsapp", "वॉट्सऐप" to "whatsapp", "व्हाट्स ऐप" to "whatsapp",
-            "यूट्यूब म्यूजिक" to "youtube music", "यूट्यूब" to "youtube",
-            "गूगल क्रोम" to "chrome", "क्रोम" to "chrome",
-            "कैलकुलेटर" to "calculator", "गणक" to "calculator",
-            "कैमरा" to "camera", "सेटिंग्स" to "settings", "सेटिंग" to "settings",
-            "गैलरी" to "gallery", "फोटो" to "photos", "फाइल मैनेजर" to "file manager",
-            "फाइल्स" to "files", "प्ले स्टोर" to "play store", "मैप्स" to "maps",
-            "मैप" to "maps", "फोन" to "phone", "कॉन्टैक्ट्स" to "contacts",
-            "संदेश" to "messages", "मैसेज" to "messages"
-        )
-        aliases.forEach { (spoken, canonical) -> wantedText = wantedText.replace(spoken, " $canonical ") }
-        listOf("jarvis", "जार्विस", "खोल दो", "खोलो", "खोलना", "ओपन करो", "ओपन", "open",
-            "launch", "start", "चालू करो", "चालू कर", "में जाओ", "पर जाओ", "जाओ", "ऐप", "app", "please")
-            .forEach { wantedText = wantedText.replace(it, " ") }
-        val wanted = norm(wantedText)
-        if (wanted.isBlank() || wanted.contains("sabhiapp") || wanted.contains("सभीऐप")) return
+    private data class AppRequest(val appName: String, val searchText: String)
 
+    private fun executeVoiceCommand(raw: String) {
+        val request = parseAppRequest(raw) ?: return
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = packageManager.queryIntentActivities(launcher, 0).distinctBy { it.activityInfo.packageName }
-        val ranked = apps.mapNotNull { info ->
+        fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^\\\\p{L}\\\\p{N}]"), "")
+        val wanted = norm(request.appName)
+        val match = apps.mapNotNull { info ->
             val label = info.loadLabel(packageManager).toString()
             val labelKey = norm(label)
             val packageKey = norm(info.activityInfo.packageName.substringAfterLast('.'))
@@ -60,15 +44,120 @@ class JarvisAccessibilityService : AccessibilityService() {
                 else -> 0
             }
             if (score > 0) Triple(score, label, info) else null
-        }.sortedByDescending { it.first }
-        val best = ranked.firstOrNull() ?: return
+        }.maxByOrNull { it.first } ?: return
         try {
             val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                .setClassName(best.third.activityInfo.packageName, best.third.activityInfo.name)
+                .setClassName(match.third.activityInfo.packageName, match.third.activityInfo.name)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(launch)
+            if (request.searchText.isNotBlank()) {
+                mainHandler.postDelayed({ performInAppSearch(request.searchText) }, 1800)
+            }
         } catch (_: Exception) { }
     }
+
+    private fun parseAppRequest(raw: String): AppRequest? {
+        var text = raw.lowercase(Locale.ROOT)
+        val appAliases = listOf(
+            "यूट्यूब म्यूजिक" to "youtubemusic", "youtube music" to "youtubemusic",
+            "यूट्यूब" to "youtube", "youtube" to "youtube",
+            "व्हाट्सएप" to "whatsapp", "वॉट्सऐप" to "whatsapp", "whatsapp" to "whatsapp",
+            "गूगल क्रोम" to "chrome", "क्रोम" to "chrome", "chrome" to "chrome",
+            "प्ले स्टोर" to "playstore", "play store" to "playstore",
+            "कैमरा" to "camera", "camera" to "camera",
+            "गैलरी" to "gallery", "gallery" to "gallery",
+            "सेटिंग्स" to "settings", "सेटिंग" to "settings", "settings" to "settings"
+        )
+        val app = appAliases.firstOrNull { text.contains(it.first) }?.second ?: return null
+        val searchMarkers = listOf("सर्च करो", "सर्च कर", "खोजो", "खोज करो", "ढूंढो", "ढूँढो", "search for", "search", "find")
+        var searchText = ""
+        for (marker in searchMarkers) {
+            val index = text.indexOf(marker)
+            if (index >= 0) {
+                searchText = text.substring(index + marker.length).trim()
+                break
+            }
+        }
+        if (searchText.isBlank()) {
+            val marker = listOf("में", "पर").firstOrNull { text.contains(it) }
+            if (marker != null && (text.contains("सर्च") || text.contains("खोज"))) {
+                searchText = text.substringAfter(marker).substringAfter("सर्च", "").trim()
+            }
+        }
+        searchText = searchText
+            .replace(Regex("^(करो|कर|please)\\\\s*"), "")
+            .replace(Regex("(jarvis|जार्विस|खोलो|खोल दो|ओपन करो|ओपन|open|launch|start)"), "")
+            .trim()
+        if (searchText.isNotBlank()) {
+            searchText = searchText.replace(Regex("^(करो|कर)\\\\s*"), "").trim()
+        }
+        return AppRequest(app, searchText)
+    }
+
+    private fun performInAppSearch(query: String) {
+        if (query.isBlank()) return
+        val root = rootInActiveWindow ?: return
+        fun find(node: AccessibilityNodeInfo?, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (predicate(node)) return node
+            for (i in 0 until node.childCount) {
+                val found = find(node.getChild(i), predicate)
+                if (found != null) return found
+            }
+            return null
+        }
+        val searchLabels = listOf("search", "खोज", "सर्च", "ढूंढ")
+        val searchControl = find(root) { node ->
+            val label = (node.text?.toString().orEmpty() + " " +
+                node.contentDescription?.toString().orEmpty() + " " +
+                node.hintText?.toString().orEmpty()).lowercase(Locale.ROOT)
+            node.isClickable && searchLabels.any { label.contains(it) }
+        }
+        if (searchControl != null) {
+            searchControl.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            mainHandler.postDelayed({ enterSearchText(query) }, 650)
+        } else {
+            enterSearchText(query)
+        }
+    }
+
+    private fun enterSearchText(query: String) {
+        val root = rootInActiveWindow ?: return
+        fun findEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.isEditable && !node.isPassword) return node
+            for (i in 0 until node.childCount) {
+                val found = findEditable(node.getChild(i))
+                if (found != null) return found
+            }
+            return null
+        }
+        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root) ?: return
+        field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query.take(160))
+        }
+        if (field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            mainHandler.postDelayed({
+                val currentRoot = rootInActiveWindow ?: return@postDelayed
+                fun findSearchButton(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                    if (node == null) return null
+                    val label = (node.text?.toString().orEmpty() + " " +
+                        node.contentDescription?.toString().orEmpty()).lowercase(Locale.ROOT)
+                    if (node.isClickable && listOf("search", "खोजें", "सर्च").any { label.contains(it) }) return node
+                    for (i in 0 until node.childCount) {
+                        val found = findSearchButton(node.getChild(i))
+                        if (found != null) return found
+                    }
+                    return null
+                }
+                val button = findSearchButton(currentRoot)
+                if (button != null) button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                else field.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
+            }, 450)
+        }
+    }
+
     override fun onInterrupt() {}
     override fun onServiceConnected() {
         instance = this
