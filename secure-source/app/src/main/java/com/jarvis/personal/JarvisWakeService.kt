@@ -123,48 +123,109 @@ class JarvisWakeService : Service() {
 
     private fun onWakeWordDetected() {
         if (!running || commandRecognizer != null) return
-        updateNotification("Jarvis सक्रिय हुआ — अब अपना आदेश बोलें")
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            commandInProgress = false
-            updateNotification("Jarvis जाग गया, लेकिन फोन की Speech सेवा उपलब्ध नहीं है।")
+        updateNotification("Jarvis जाग गया — अब आदेश बोलें")
+        val modelFile = java.io.File(filesDir, "voice-models/hinglish-stt/akshar-lite-v4.cact")
+        if (AksharEngine.available && modelFile.isFile && modelFile.length() > 1_000_000L) {
+            // Let the wake-word AudioRecord release the microphone before opening it again.
+            main.postDelayed({ startOfflineCommandCapture(modelFile) }, 350L)
             return
         }
-        try {
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            commandRecognizer = recognizer
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: android.os.Bundle?) { updateNotification("Jarvis सुन रहा है — आदेश बोलें") }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { updateNotification("आदेश पहचान रहा हूँ…") }
-                override fun onError(error: Int) { releaseCommandRecognizer(); updateNotification("आदेश साफ़ नहीं मिला। फिर 'Jarvis' कहें।") }
-                override fun onResults(results: android.os.Bundle?) {
-                    val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-                    releaseCommandRecognizer()
-                    if (words.isNotBlank()) {
-                        sendBroadcast(Intent(ACTION_COMMAND).setPackage(packageName).putExtra(EXTRA_COMMAND, words))
-                        showCommandNotification()
-                    } else updateNotification("आदेश नहीं मिला। फिर 'Jarvis' कहें।")
+        updateNotification("Offline आदेश मॉडल नहीं मिला। ऐप खोलकर Voice Model डाउनलोड करें।")
+        commandInProgress = false
+    }
+
+    private fun startOfflineCommandCapture(modelFile: java.io.File) {
+        thread(name = "JarvisOfflineCommand") {
+            var audio: AudioRecord? = null
+            var transcript = ""
+            var failure: String? = null
+            try {
+                if (!running) return@thread
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    error("माइक्रोफोन अनुमति बंद है")
                 }
-                override fun onPartialResults(partialResults: android.os.Bundle?) {}
-                override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
-            })
-            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+                val minBuffer = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+                if (minBuffer <= 0) error("माइक्रोफोन उपलब्ध नहीं")
+                val input = AudioRecord(
+                    MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer * 2, 6400)
+                )
+                audio = input
+                if (input.state != AudioRecord.STATE_INITIALIZED) error("माइक्रोफोन शुरू नहीं हुआ")
+                input.startRecording()
+                main.post { updateNotification("Offline मोड: Jarvis आपका आदेश सुन रहा है…") }
+
+                val frame = ShortArray(1600)
+                val preRoll = FloatArray(3200)
+                var preCount = 0
+                var preWrite = 0
+                val captured = FloatArray(SAMPLE_RATE * 15)
+                var capturedCount = 0
+                var speechStarted = false
+                var lastVoiceAt = 0L
+                val startedAt = System.currentTimeMillis()
+
+                while (running && System.currentTimeMillis() - startedAt < 12000L) {
+                    val count = input.read(frame, 0, frame.size)
+                    if (count <= 0) {
+                        if (count == AudioRecord.ERROR_INVALID_OPERATION || count == AudioRecord.ERROR_BAD_VALUE) {
+                            error("माइक्रोफोन से आवाज़ नहीं मिल रही")
+                        }
+                        continue
+                    }
+                    var energy = 0.0
+                    val chunk = FloatArray(count)
+                    for (i in 0 until count) {
+                        val sample = frame[i] / 32768.0f
+                        chunk[i] = sample
+                        energy += sample * sample
+                    }
+                    val rms = kotlin.math.sqrt(energy / count).toFloat()
+                    val now = System.currentTimeMillis()
+                    if (!speechStarted) {
+                        for (sample in chunk) {
+                            preRoll[preWrite] = sample
+                            preWrite = (preWrite + 1) % preRoll.size
+                            if (preCount < preRoll.size) preCount++
+                        }
+                        if (rms >= 0.009f) {
+                            speechStarted = true
+                            val oldest = (preWrite - preCount + preRoll.size) % preRoll.size
+                            for (i in 0 until preCount) {
+                                if (capturedCount < captured.size) captured[capturedCount++] = preRoll[(oldest + i) % preRoll.size]
+                            }
+                            lastVoiceAt = now
+                            main.post { updateNotification("आवाज़ मिली — Offline पहचान रहा हूँ…") }
+                        }
+                    } else {
+                        for (sample in chunk) {
+                            if (capturedCount < captured.size) captured[capturedCount++] = sample
+                        }
+                        if (rms >= 0.009f) lastVoiceAt = now
+                        if (now - lastVoiceAt >= 1800L || capturedCount >= captured.size) break
+                    }
+                }
+                if (speechStarted && capturedCount >= SAMPLE_RATE / 3) {
+                    transcript = AksharEngine.transcribe(modelFile, captured.copyOf(capturedCount))
+                } else {
+                    error("आदेश सुनाई नहीं दिया। फिर Jarvis बोलें।")
+                }
+            } catch (e: Exception) {
+                failure = e.message ?: "Offline आवाज़ पहचान में समस्या"
+            } finally {
+                try { if (audio?.recordingState == AudioRecord.RECORDSTATE_RECORDING) audio?.stop() } catch (_: Exception) {}
+                try { audio?.release() } catch (_: Exception) {}
+                commandInProgress = false
             }
-            recognizer.startListening(request)
-        } catch (e: Exception) {
-            releaseCommandRecognizer()
-            commandInProgress = false
-            updateNotification("Speech सेवा शुरू नहीं हुई: " + (e.message ?: "फिर कोशिश करें"))
+
+            if (transcript.isNotBlank()) {
+                sendBroadcast(Intent(ACTION_COMMAND).setPackage(packageName).putExtra(EXTRA_COMMAND, transcript))
+                main.post { showCommandNotification(transcript) }
+            } else {
+                main.post { updateNotification(failure ?: "आदेश नहीं मिला। फिर 'Jarvis' कहें।") }
+            }
         }
     }
 
@@ -175,8 +236,9 @@ class JarvisWakeService : Service() {
         commandInProgress = false
     }
 
-    private fun showCommandNotification() {
+    private fun showCommandNotification(command: String) {
         val launch = Intent(this, MainActivity::class.java)
+            .putExtra(EXTRA_COMMAND, command)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(this, 1002, launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
