@@ -191,7 +191,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         when {
             command.startsWith("याद रखो ") || command.startsWith("याद रखना ") ||
                 command.startsWith("remember ") || command.startsWith("मेरी पसंद ") -> {
-                val fact = query.substringAfter(' ').trim()
+                val fact = when {
+                    command.startsWith("याद रखो ") -> query.removePrefix("याद रखो ").trim()
+                    command.startsWith("याद रखना ") -> query.removePrefix("याद रखना ").trim()
+                    command.startsWith("remember ") -> query.substringAfter(' ').trim()
+                    command.startsWith("मेरी पसंद ") -> query.removePrefix("मेरी पसंद ").trim()
+                    else -> ""
+                }
                 if (fact.isNotBlank()) {
                     val memories = prefs.getStringSet("memories", emptySet())?.toMutableSet() ?: mutableSetOf()
                     memories.add(fact.take(240))
@@ -385,6 +391,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun askOnline(endpoint: String, model: String, key: String, question: String) {
+        // Include recent saved conversation turns so follow-up questions have context.
+        // The latest user question is already appended by handle(); do not duplicate it.
+        val previousConversation = history.dropLast(1).takeLast(16).toList()
         reply("Online AI से जवाब ला रहा हूँ…", false)
         thread {
             var connection: HttpURLConnection? = null
@@ -401,7 +410,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val systemText = "You are Jarvis, a concise helpful Hindi/Hinglish personal assistant. User's saved local notes: " + memory
                 val messages = org.json.JSONArray()
                     .put(JSONObject().put("role", "system").put("content", systemText))
-                    .put(JSONObject().put("role", "user").put("content", question))
+                previousConversation.forEach { line ->
+                    when {
+                        line.startsWith("तुम: ") -> messages.put(
+                            JSONObject().put("role", "user").put("content", line.removePrefix("तुम: ").take(1200))
+                        )
+                        line.startsWith("Jarvis: ") -> messages.put(
+                            JSONObject().put("role", "assistant").put("content", line.removePrefix("Jarvis: ").take(1200))
+                        )
+                    }
+                }
+                messages.put(JSONObject().put("role", "user").put("content", question))
                 val body = JSONObject().put("model", model).put("messages", messages).toString()
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
