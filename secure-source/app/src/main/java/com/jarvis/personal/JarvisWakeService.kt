@@ -100,6 +100,12 @@ class JarvisWakeService : Service() {
 
     private fun speakFeedback(message: String) {
         val engine = feedbackTts ?: run { commandInProgress = false; return }
+        val selectedLanguage = getSharedPreferences("jarvis_settings", MODE_PRIVATE)
+            .getString("voice_language", "hi") ?: "hi"
+        val selectedLocale = if (selectedLanguage == "en") Locale.US else Locale("hi", "IN")
+        val languageResult = engine.setLanguage(selectedLocale)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) engine.language = Locale.US
         val result = engine.speak(message.take(220), TextToSpeech.QUEUE_FLUSH, null, "jarvis_background_feedback")
         if (result == TextToSpeech.ERROR) commandInProgress = false
     }
