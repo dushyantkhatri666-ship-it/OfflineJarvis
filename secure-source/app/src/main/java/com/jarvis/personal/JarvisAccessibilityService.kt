@@ -105,9 +105,13 @@ class JarvisAccessibilityService : AccessibilityService() {
         return AppRequest(app, searchText)
     }
 
-    private fun performInAppSearch(query: String) {
-        if (query.isBlank()) return
-        val root = rootInActiveWindow ?: return
+    private fun performInAppSearch(query: String, attempt: Int = 0) {
+        if (query.isBlank() || attempt >= 12) return
+        val root = rootInActiveWindow
+        if (root == null) {
+            mainHandler.postDelayed({ performInAppSearch(query, attempt + 1) }, 500)
+            return
+        }
         fun find(node: AccessibilityNodeInfo?, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
             if (node == null) return null
             if (predicate(node)) return node
@@ -124,16 +128,20 @@ class JarvisAccessibilityService : AccessibilityService() {
                 node.hintText?.toString().orEmpty()).lowercase(Locale.ROOT)
             node.isClickable && searchLabels.any { label.contains(it) }
         }
-        if (searchControl != null) {
-            searchControl.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            mainHandler.postDelayed({ enterSearchText(query) }, 650)
+        if (searchControl != null && searchControl.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            mainHandler.postDelayed({ enterSearchText(query) }, 700)
         } else {
-            enterSearchText(query)
+            enterSearchText(query, attempt)
         }
     }
 
-    private fun enterSearchText(query: String) {
-        val root = rootInActiveWindow ?: return
+    private fun enterSearchText(query: String, attempt: Int = 0) {
+        if (attempt >= 12) return
+        val root = rootInActiveWindow
+        if (root == null) {
+            mainHandler.postDelayed({ enterSearchText(query, attempt + 1) }, 500)
+            return
+        }
         fun findEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
             if (node == null) return null
             if (node.isEditable && !node.isPassword) return node
@@ -143,29 +151,43 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             return null
         }
-        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root) ?: return
+        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root)
+        if (field == null) {
+            mainHandler.postDelayed({ enterSearchText(query, attempt + 1) }, 500)
+            return
+        }
         field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, query.take(160))
         }
-        if (field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            mainHandler.postDelayed({
-                val currentRoot = rootInActiveWindow ?: return@postDelayed
-                fun findSearchButton(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-                    if (node == null) return null
-                    val label = (node.text?.toString().orEmpty() + " " +
-                        node.contentDescription?.toString().orEmpty()).lowercase(Locale.ROOT)
-                    if (node.isClickable && listOf("search", "खोजें", "सर्च").any { label.contains(it) }) return node
-                    for (i in 0 until node.childCount) {
-                        val found = findSearchButton(node.getChild(i))
-                        if (found != null) return found
-                    }
-                    return null
-                }
-                val button = findSearchButton(currentRoot)
-                if (button != null) button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            }, 450)
+        if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            mainHandler.postDelayed({ enterSearchText(query, attempt + 1) }, 500)
+            return
         }
+        mainHandler.postDelayed({ submitInAppSearch(query) }, 800)
+    }
+
+    private fun submitInAppSearch(query: String, attempt: Int = 0) {
+        if (attempt >= 8) return
+        val root = rootInActiveWindow ?: run {
+            mainHandler.postDelayed({ submitInAppSearch(query, attempt + 1) }, 400)
+            return
+        }
+        fun findButton(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            val label = (node.text?.toString().orEmpty() + " " +
+                node.contentDescription?.toString().orEmpty() + " " +
+                node.hintText?.toString().orEmpty()).lowercase(Locale.ROOT)
+            if (node.isClickable && listOf("search", "खोजें", "सर्च").any { label.contains(it) }) return node
+            for (i in 0 until node.childCount) {
+                val found = findButton(node.getChild(i))
+                if (found != null) return found
+            }
+            return null
+        }
+        val button = findButton(root)
+        if (button != null && button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+        mainHandler.postDelayed({ submitInAppSearch(query, attempt + 1) }, 400)
     }
 
     override fun onInterrupt() {}
