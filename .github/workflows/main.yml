@@ -1,4 +1,4 @@
-name: Build Offline Jarvis APK # rebuild latest YouTube search fix
+name: Build Offline Jarvis APK # mic-safe YouTube search
 on:
   workflow_dispatch:
   push:
