@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build Offline Jarvis
     runs-on: ubuntu-latest
 
     steps:
@@ -31,18 +31,15 @@ jobs:
           set -e
 
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: Android SDK manager not found"
+            echo "ERROR: sdkmanager not found"
             exit 1
           fi
-
-          echo "Using SDK Manager: $SDKMANAGER"
 
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
@@ -53,7 +50,7 @@ jobs:
             "platforms;android-34" \
             "build-tools;34.0.0"
 
-      - name: Find and extract Android project ZIP
+      - name: Extract Android project
         shell: bash
         run: |
           set -e
@@ -61,11 +58,9 @@ jobs:
           ZIP_FILE="$(find . -maxdepth 3 -type f -name '*.zip' -not -path './.git/*' -print -quit)"
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: Android project ZIP not found"
+            echo "ERROR: Project ZIP not found"
             exit 1
           fi
-
-          echo "Found project ZIP: $ZIP_FILE"
 
           mkdir -p project
           unzip -o "$ZIP_FILE" -d project
@@ -79,17 +74,16 @@ jobs:
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Android project found: $PROJECT_DIR"
+          echo "Project directory: $PROJECT_DIR"
 
-      - name: Fix missing app icons
+      - name: Fix Android Manifest icons
         shell: bash
         run: |
           set -e
-
           MANIFEST="$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
           if [ ! -f "$MANIFEST" ]; then
-            echo "ERROR: AndroidManifest.xml not found"
+            echo "AndroidManifest.xml not found"
             exit 1
           fi
 
@@ -98,7 +92,6 @@ jobs:
           import sys
 
           path = sys.argv[1]
-
           with open(path, encoding="utf-8") as f:
               data = f.read()
 
@@ -111,7 +104,36 @@ jobs:
           with open(path, "w", encoding="utf-8") as f:
               f.write(data)
 
-          print("Missing app icon references removed.")
+          print("Manifest icon references fixed.")
+          PY
+
+      - name: Fix Kotlin regex escapes
+        shell: bash
+        run: |
+          set -e
+
+          FILE="$PROJECT_DIR/app/src/main/java/com/jarvis/offline/nlu/CommandParser.kt"
+
+          if [ ! -f "$FILE" ]; then
+            echo "ERROR: CommandParser.kt not found"
+            exit 1
+          fi
+
+          python3 - "$FILE" <<'PY'
+          import re
+          import sys
+
+          path = sys.argv[1]
+
+          with open(path, encoding="utf-8") as f:
+              data = f.read()
+
+          data, count = re.subn(r'(?<!\\)\\s', r'\\\\s', data)
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(data)
+
+          print(f"Fixed {count} regex escapes.")
           PY
 
       - name: Setup Gradle
