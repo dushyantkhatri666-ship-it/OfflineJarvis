@@ -265,7 +265,9 @@ class JarvisAccessibilityService : AccessibilityService() {
             val label = (node.text?.toString().orEmpty() + " " +
                 node.contentDescription?.toString().orEmpty() + " " +
                 node.hintText?.toString().orEmpty()).lowercase(Locale.ROOT)
-            node.isClickable && searchLabels.any { label.contains(it) }
+            val isVoiceControl = listOf("voice", "microphone", "mic", "आवाज़", "आवाज", "माइक")
+                .any { label.contains(it) }
+            node.isClickable && !isVoiceControl && searchLabels.any { label.contains(it) }
         }
         if (searchControl != null && searchControl.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
             mainHandler.postDelayed({ enterSearchText(query) }, 700)
@@ -354,7 +356,10 @@ class JarvisAccessibilityService : AccessibilityService() {
             val label = (node.text?.toString().orEmpty() + " " +
                 node.contentDescription?.toString().orEmpty() + " " +
                 node.hintText?.toString().orEmpty()).lowercase(Locale.ROOT)
-            if (node.isClickable && listOf("search", "खोजें", "सर्च").any { label.contains(it) }) return node
+            val isVoiceControl = listOf("voice", "microphone", "mic", "आवाज़", "आवाज", "माइक")
+                .any { label.contains(it) }
+            if (node.isClickable && !isVoiceControl &&
+                listOf("search", "खोजें", "सर्च").any { label.contains(it) }) return node
             for (i in 0 until node.childCount) {
                 val found = findButton(node.getChild(i))
                 if (found != null) return found
