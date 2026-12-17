@@ -1,0 +1,47 @@
+package com.jarvis.personal
+
+import java.util.Locale
+
+/**
+ * Extract only the text payload from spoken type/write commands.
+ * Prefixes are removed only at the beginning and command verbs only at the end,
+ * so ordinary words inside the user's text are preserved.
+ */
+internal object VoiceTextCommand {
+    fun extract(raw: String): String {
+        var value = raw.trim()
+        value = value.replace(Regex("^[,;:.!?\\s]+"), "")
+        val prefixes = listOf(
+            "jarvis", "जार्विस",
+            "इस बॉक्स में", "इस बॉक्स मे", "इसमें", "इस मे", "यहाँ", "यहां",
+            "टाइप करके", "टाइप कर के", "टाइप करो", "टाइप कर", "टाइप",
+            "लिखकर", "लिख कर", "लिख दो", "लिखो",
+            "type this", "type in this box", "type", "write this", "write"
+        ).sortedByDescending { it.length }
+        var changed = true
+        while (changed) {
+            changed = false
+            val lower = value.lowercase(Locale.ROOT)
+            val prefix = prefixes.firstOrNull { lower.startsWith(it) &&
+                (lower.length == it.length || lower[it.length].isWhitespace() || lower[it.length] in ",:") }
+            if (prefix != null) {
+                value = value.substring(prefix.length).trimStart(' ', ',', ':', '-', '।')
+                changed = true
+            }
+        }
+        val suffixes = listOf("लिख देना", "लिख दीजिए", "लिख दो", "लिखो", "टाइप कर देना", "type it", "please")
+            .sortedByDescending { it.length }
+        changed = true
+        while (changed) {
+            changed = false
+            val lower = value.lowercase(Locale.ROOT)
+            val suffix = suffixes.firstOrNull { lower.endsWith(it) &&
+                (lower.length == it.length || lower[lower.length - it.length - 1].isWhitespace()) }
+            if (suffix != null) {
+                value = value.dropLast(suffix.length).trimEnd(' ', ',', ':', '-', '।')
+                changed = true
+            }
+        }
+        return value.trim().take(500)
+    }
+}
