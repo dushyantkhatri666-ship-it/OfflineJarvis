@@ -208,12 +208,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             command.contains("मुझे क्या याद") || command.contains("मेरी मेमोरी") ||
                 command == "memory" || command == "show memory" -> showMemory()
             command.contains("मेमोरी साफ") || command == "clear memory" -> confirmClearMemory()
-            command.contains("व्हाट्सएप") || command.contains("whatsapp") ||
-                command.contains("यूट्यूब") || command.contains("youtube") ||
-                command.contains("क्रोम") || command.contains("chrome") ||
-                command.startsWith("खोलो ") || command.startsWith("open ") ||
-                command.startsWith("ओपन ") || command.startsWith("चालू करो ") ||
-                command.startsWith("जाओ ") -> openRequestedApp(query)
+            command.contains("सभी ऐप") || command.contains("ऐप की सूची") ||
+                command == "show apps" || command == "list apps" || command == "apps" -> showInstalledApps()
+            isAppLaunchRequest(command) -> openRequestedApp(query)
             command.contains("स्क्रीन पढ़") || command.contains("स्क्रीन पर क्या") ||
                 command.contains("क्या दिख") || command.contains("read screen") -> {
                 val value = JarvisAccessibilityService.readScreen()
@@ -254,63 +251,122 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun openRequestedApp(query: String) {
-        val cleaned = query.lowercase(Locale.ROOT)
-            .replace("खोलो", "").replace("ओपन", "").replace("open", "")
-            .replace("चालू करो", "").replace("जाओ", "")
-            .replace("ऐप", "").replace("app", "").trim()
-        val targetPackage = when {
-            cleaned.contains("whatsapp") || cleaned.contains("व्हाट्सएप") -> "com.whatsapp"
-            cleaned.contains("youtube music") || cleaned.contains("यूट्यूब म्यूजिक") -> "com.google.android.apps.youtube.music"
-            cleaned.contains("youtube") || cleaned.contains("यूट्यूब") -> "com.google.android.youtube"
-            cleaned.contains("chrome") || cleaned.contains("क्रोम") -> "com.android.chrome"
-            else -> null
+    private fun isAppLaunchRequest(command: String): Boolean {
+        val launchWords = listOf(
+            "खोलो", "खोल दो", "खोलना", "ओपन", "open", "launch", "start",
+            "चालू करो", "चालू कर", "में जाओ", "पर जाओ"
+        )
+        return launchWords.any { command.contains(it) } ||
+            command.startsWith("जाओ ") ||
+            command.contains("व्हाट्सएप") || command.contains("whatsapp") ||
+            command.contains("यूट्यूब") || command.contains("youtube") ||
+            command.contains("क्रोम") || command.contains("chrome")
+    }
+
+    private fun installedLauncherApps(): List<android.content.pm.ResolveInfo> {
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(query, 0)
+            .distinctBy { it.activityInfo.packageName }
+            .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.ROOT) }
+    }
+
+    private fun showInstalledApps() {
+        val apps = installedLauncherApps()
+        if (apps.isEmpty()) {
+            reply("फोन के लॉन्च होने वाले ऐप नहीं मिल पाए।")
+            return
         }
-        val launcherIntent = if (targetPackage != null) {
-            packageManager.getLaunchIntentForPackage(targetPackage)
-        } else {
-            val launchQuery = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val apps = packageManager.queryIntentActivities(launchQuery, 0)
-            fun normalize(value: String): String = value.lowercase(Locale.ROOT)
-                .replace(Regex("[^\\p{L}\\p{N}]"), "")
-            val wanted = normalize(cleaned)
-            val ranked = apps.mapNotNull { info ->
-                val label = info.loadLabel(packageManager).toString()
-                val labelKey = normalize(label)
-                val packageKey = normalize(info.activityInfo.packageName.substringAfterLast('.'))
-                val score = when {
-                    wanted.isBlank() -> 0
-                    labelKey == wanted -> 100
-                    labelKey.startsWith(wanted) -> 80
-                    labelKey.contains(wanted) -> 65
-                    packageKey == wanted -> 60
-                    packageKey.contains(wanted) -> 45
-                    else -> 0
-                }
-                if (score == 0) null else Triple(score, label, info)
-            }.sortedByDescending { it.first }
-            val best = ranked.firstOrNull()
-            if (best == null) {
-                null
-            } else if (ranked.size > 1 && ranked[1].first == best.first &&
-                ranked[1].second != best.second
-            ) {
-                reply("इस नाम से एक से ज्यादा ऐप मिले: " + ranked.takeWhile { it.first == best.first }.joinToString(", ") { it.second } + "। ऐप का पूरा नाम बोलें।")
-                null
-            } else {
-                val info = best.third
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                    .setClassName(info.activityInfo.packageName, info.activityInfo.name)
+        val labels = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("फोन में उपलब्ध ऐप (\${labels.size})")
+            .setItems(labels) { _, which ->
+                launchResolvedApp(apps[which], labels[which])
             }
+            .setNegativeButton("बंद", null)
+            .show()
+    }
+
+    private fun openRequestedApp(query: String) {
+        fun normalize(value: String): String = value.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}]"), "")
+
+        var wantedText = query.lowercase(Locale.ROOT)
+        listOf(
+            "खोल दो", "खोलो", "खोलना", "ओपन करो", "ओपन", "open", "launch", "start",
+            "चालू करो", "चालू कर", "में जाओ", "पर जाओ", "जाओ", "ऐप", "app", "please"
+        ).forEach { wantedText = wantedText.replace(it, " ") }
+
+        val aliases = listOf(
+            "व्हाट्सएप" to "whatsapp", "वॉट्सऐप" to "whatsapp", "व्हाट्स ऐप" to "whatsapp",
+            "यूट्यूब म्यूजिक" to "youtubemusic", "youtube music" to "youtubemusic",
+            "यूट्यूब" to "youtube", "क्रोम" to "chrome", "गूगल क्रोम" to "chrome",
+            "कैलकुलेटर" to "calculator", "गणक" to "calculator",
+            "कैमरा" to "camera", "सेटिंग्स" to "settings", "सेटिंग" to "settings",
+            "गैलरी" to "gallery", "फोटो" to "photos", "फोटोज" to "photos",
+            "फाइल मैनेजर" to "filemanager", "फाइल्स" to "files", "फाइल" to "files",
+            "प्ले स्टोर" to "playstore", "प्लेस्टोर" to "playstore",
+            "मैप्स" to "maps", "मैप" to "maps", "फोन" to "phone",
+            "कॉन्टैक्ट्स" to "contacts", "संपर्क" to "contacts",
+            "मैसेज" to "messages", "संदेश" to "messages"
+        )
+        aliases.forEach { (spoken, canonical) ->
+            wantedText = wantedText.replace(spoken, " $canonical ")
         }
-        if (launcherIntent != null) {
-            try {
-                launcherIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(launcherIntent)
-                reply("ऐप खोल रहा हूँ।")
-            } catch (_: Exception) { reply("यह ऐप नहीं खुल पाया।") }
-        } else {
-            reply("उस नाम का ऐप नहीं मिला।")
+        val wanted = normalize(wantedText)
+        if (wanted.isBlank()) {
+            reply("कौन-सा ऐप खोलना है? ऐप का नाम बोलें।")
+            return
+        }
+
+        val apps = installedLauncherApps()
+        val ranked = apps.mapNotNull { info ->
+            val label = info.loadLabel(packageManager).toString()
+            val labelKey = normalize(label)
+            val packageKey = normalize(info.activityInfo.packageName.substringAfterLast('.'))
+            val score = when {
+                labelKey == wanted -> 120
+                packageKey == wanted -> 115
+                labelKey.startsWith(wanted) -> 100
+                labelKey.contains(wanted) -> 90
+                wanted.contains(labelKey) && labelKey.length >= 4 -> 82
+                packageKey.contains(wanted) -> 75
+                wanted.contains(packageKey) && packageKey.length >= 5 -> 65
+                else -> 0
+            }
+            if (score == 0) null else Triple(score, label, info)
+        }.sortedByDescending { it.first }
+
+        val best = ranked.firstOrNull()
+        if (best == null) {
+            reply("“$wantedText” नाम का लॉन्च होने वाला ऐप नहीं मिला। “सभी ऐप दिखाओ” बोलकर सूची देख सकते हैं।")
+            return
+        }
+        val sameScore = ranked.filter { it.first == best.first }
+        if (sameScore.size > 1) {
+            val options = sameScore.map { it.second }.distinct()
+            AlertDialog.Builder(this)
+                .setTitle("कौन-सा ऐप खोलना है?")
+                .setItems(options.toTypedArray()) { _, which ->
+                    val selected = sameScore.first { it.second == options[which] }.third
+                    launchResolvedApp(selected, options[which])
+                }
+                .setNegativeButton("रद्द", null)
+                .show()
+            return
+        }
+        launchResolvedApp(best.third, best.second)
+    }
+
+    private fun launchResolvedApp(info: android.content.pm.ResolveInfo, label: String) {
+        try {
+            val intent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(info.activityInfo.packageName, info.activityInfo.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            reply("$label ऐप खोल रहा हूँ।")
+        } catch (_: Exception) {
+            reply("$label ऐप नहीं खुल पाया। हो सकता है ऐप disabled हो या Android ने उसे रोक दिया हो।")
         }
     }
 
@@ -348,7 +404,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this).setTitle("Jarvis कमांड")
             .setMessage(
                 "Voice: माइक दबाएँ। इंटरनेट पर फोन की Speech Recognition इस्तेमाल होगी; Offline Backup मॉडल वैकल्पिक है।\n\n" +
-                "ऐप: 'WhatsApp खोलो', 'Chrome खोलो', 'खोलो Calculator'\n\n" +
+                "ऐप: 'WhatsApp खोलो', 'Chrome खोलो', 'Calculator खोलो', 'सभी ऐप दिखाओ'\n\n" +
                 "स्क्रीन: 'स्क्रीन पढ़ो', 'क्लिक Search', 'लिखो नमस्ते'\n\n" +
                 "नेविगेशन: 'वापस जाओ', 'होम स्क्रीन', 'नीचे स्क्रॉल', 'ऊपर स्क्रॉल'\n\n" +
                 "मेमोरी: 'याद रखो मेरा पसंदीदा रंग नीला है', 'मुझे क्या याद है'\n\n" +
