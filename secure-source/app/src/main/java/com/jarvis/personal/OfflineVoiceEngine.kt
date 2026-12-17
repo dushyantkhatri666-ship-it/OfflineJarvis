@@ -66,6 +66,7 @@ class OfflineVoiceEngine(
     @Volatile var recognitionLanguage: String = "hi"
 
     fun hasOfflineTts(): Boolean = locateTtsFiles() != null
+    fun hasOfflineCommandModel(): Boolean = AksharEngine.available && locateAksharModel() != null
 
     fun modelsReady(): Boolean = SpeechRecognizer.isRecognitionAvailable(app) ||
         (AksharEngine.available && locateAksharModel() != null) || locateVoskModel() != null
