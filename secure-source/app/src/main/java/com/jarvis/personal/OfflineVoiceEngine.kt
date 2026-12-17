@@ -137,7 +137,13 @@ class OfflineVoiceEngine(
         listening = true
         main.post {
             try {
-                // Prefer Android's installed speech service (commonly Google Speech Services).
+                // Prefer the downloaded on-device Hindi/Hinglish model when available.
+                // This keeps mixed-language recognition working without internet.
+                if (AksharEngine.available && locateAksharModel() != null) {
+                    startOfflineListening()
+                    return@post
+                }
+                // Otherwise use Android's installed speech service (commonly Google Speech Services).
                 // It can use its optimized online/on-device recognizer instead of running
                 // the heavy local model on a low-memory phone.
                 if (SpeechRecognizer.isRecognitionAvailable(app)) {
