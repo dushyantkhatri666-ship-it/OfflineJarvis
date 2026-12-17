@@ -581,10 +581,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setMessage(
                 "Voice: माइक दबाएँ। इंटरनेट पर फोन की Speech Recognition इस्तेमाल होगी; Offline Backup मॉडल वैकल्पिक है।\n\n" +
                 "ऐप: 'WhatsApp खोलो', 'Chrome खोलो', 'Calculator खोलो', 'सभी ऐप दिखाओ'\n\n" +
-                "स्क्रीन: 'स्क्रीन पढ़ो', 'क्लिक Search', 'लिखो नमस्ते'\n\n" +
+                "ऐप में खोज: 'YouTube खोलकर उसमें तारक मेहता सर्च करो' — Accessibility चालू होनी चाहिए। दूसरे installed apps के नाम भी आज़मा सकते हैं।\n\n" +
+                "इंटरनेट खोज: 'इंटरनेट पर सर्च करो राजस्थान की खबरें' — ब्राउज़र में Google Search खुलेगा।\n\n" +
+                "स्क्रीन: 'स्क्रीन पढ़ो', 'स्क्रीन समझाओ', 'क्लिक Search', 'लिखो नमस्ते'। स्क्रीन समझाने के लिए भेजने से पहले अनुमति माँगी जाएगी।\n\n" +
                 "नेविगेशन: 'वापस जाओ', 'होम स्क्रीन', 'नीचे स्क्रॉल', 'ऊपर स्क्रॉल'\n\n" +
                 "मेमोरी: 'याद रखो मेरा पसंदीदा रंग नीला है', 'मुझे क्या याद है'\n\n" +
-                "बातचीत: Online AI सेटिंग में HTTPS API endpoint, model और API key भरें।\n\n" +
+                "Wake Word: 'Jarvis' चालू करें। माइक्रोफोन की स्थायी सूचना दिखेगी; Android/बैटरी सेटिंग इसे रोक सकती हैं।\n\n" +
+                "बातचीत: Online AI सेटिंग में HTTPS API endpoint, model और API key भरें। इंटरनेट और API शुल्क लागू हो सकते हैं।\n\n" +
                 "Voice credits: AksharSTT Lite v4 (Apache 2.0); Piper Pratham Hindi (CC BY-NC-SA 4.0); Vosk Hindi fallback (Apache 2.0)."
             ).setPositiveButton("ठीक है", null).show()
     }
