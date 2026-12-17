@@ -9,8 +9,9 @@ import java.util.Locale
  */
 internal object VoiceTextCommand {
     fun isCommand(raw: String): Boolean {
-        val s = raw.trim().lowercase(Locale.ROOT)
-            .replace(Regex("^(jarvis|जार्विस)[, :]+"), "")
+        var s = raw.trim().lowercase(Locale.ROOT)
+        s = s.replace(Regex("^(jarvis|जार्विस|please|कृपया)[, :]+"), "")
+            .replace(Regex("^(can you|could you)\\s+"), "")
         return listOf("लिखो ", "लिख दो ", "टाइप ", "टाइप करो ", "type ", "write ")
             .any { s.startsWith(it) } ||
             ((s.startsWith("इसमें ") || s.startsWith("इस मे ") ||
@@ -23,11 +24,13 @@ internal object VoiceTextCommand {
         var value = raw.trim()
         value = value.replace(Regex("^[,;:.!?\\s]+"), "")
         val prefixes = listOf(
-            "jarvis", "जार्विस",
+            "jarvis", "जार्विस", "please", "कृपया", "can you", "could you",
             "इस बॉक्स में", "इस बॉक्स मे", "इसमें", "इस मे", "यहाँ", "यहां",
             "टाइप करके", "टाइप कर के", "टाइप करो", "टाइप कर", "टाइप",
             "लिखकर", "लिख कर", "लिख दो", "लिखो",
-            "type this", "type in this box", "type", "write this", "write"
+            "type this in the box", "type in the box", "type in this box",
+            "type this", "type", "write this in the box", "write in the box",
+            "write this", "write"
         ).sortedByDescending { it.length }
         var changed = true
         while (changed) {
