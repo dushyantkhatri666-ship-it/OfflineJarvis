@@ -36,11 +36,11 @@ internal object AksharEngine {
         }
     }
 
-    fun transcribe(modelFile: File, pcm: FloatArray): String = synchronized(lock) {
+    fun transcribe(modelFile: File, pcm: FloatArray, language: String = "hi"): String = synchronized(lock) {
         check(available) { "Akshar का ARM64 native engine उपलब्ध नहीं है" }
         require(pcm.isNotEmpty() && pcm.size <= 16000 * 30) { "Audio clip 30 seconds से छोटा होना चाहिए" }
         warm(modelFile)
-        val response = JSONObject(nativeTranscribe(pcm, "hi", null))
+        val response = JSONObject(nativeTranscribe(pcm, if (language == "en") "en" else "hi", null))
         val error = response.optString("error")
         if (error.isNotBlank()) throw IllegalStateException(error)
         response.optString("text").trim()
