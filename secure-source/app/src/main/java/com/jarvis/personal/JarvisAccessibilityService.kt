@@ -234,7 +234,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             Regex("\\b(?:and\\s+)?(?:click|tap|open)\\s+(?:on\\s+)?(?:the\\s+)?(?:first|top)\\s+(?:video|result).*?$"),
             " "
         ).replace(
-            Regex("\\b(?:aur\\s+)?(?:pehle|पहले)\\s+(?:video|वीडियो|result|नतीजे).*?$"),
+            Regex("\\b(?:aur\\s+)?(?:pahle|pehle|pehla|पहले|पहला)\\s+(?:video|वीडियो|result|नतीजे).*?$"),
             " "
         ).replace(
             Regex("\\b(?:click|tap|दबाओ|क्लिक)\\s+(?:the\\s+)?(?:first|पहले).*?$"),
