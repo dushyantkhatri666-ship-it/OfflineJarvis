@@ -70,7 +70,7 @@ object AppKnowledge {
         "Screenshots" to listOf("Screenshots", "स्क्रीनशॉट"),
         "Movies" to listOf("Movies", "Videos", "वीडियो"),
         "Music" to listOf("Music", "Audio", "संगीत"),
-        "Android/media" to listOf("Android/media", "media"),
+        "Android/media" to listOf("Android/media", "android media"),
         "Android" to listOf("Android"),
         "WhatsApp" to listOf("WhatsApp"),
         "Telegram" to listOf("Telegram")
