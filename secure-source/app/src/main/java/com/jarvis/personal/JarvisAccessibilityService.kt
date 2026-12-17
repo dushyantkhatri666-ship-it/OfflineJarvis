@@ -101,7 +101,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             "please", "jarvis", "जार्विस", "youtube", "search", "सर्च", "खोज"
         )
         removable.forEach { word -> searchText = searchText.replace(word, " ") }
-        searchText = searchText.replace(Regex("\\\\s+"), " ").trim()
+        searchText = searchText.replace(Regex("\\s+"), " ").trim()
         return AppRequest(app, searchText)
     }
 
