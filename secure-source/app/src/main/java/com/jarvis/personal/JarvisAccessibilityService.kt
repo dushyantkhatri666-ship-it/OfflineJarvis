@@ -330,8 +330,12 @@ class JarvisAccessibilityService : AccessibilityService() {
         val out = StringBuilder()
         fun walk(node: AccessibilityNodeInfo?) {
             if (node == null || out.length >= MAX_SCREEN_TEXT || node.isPassword) return
-            val value = node.text?.toString()
-            if (!value.isNullOrBlank()) out.append(value.take(180)).append(". ")
+            val labels = listOf(
+                node.text?.toString().orEmpty(),
+                node.contentDescription?.toString().orEmpty(),
+                node.hintText?.toString().orEmpty()
+            ).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+            if (labels.isNotEmpty()) out.append(labels.joinToString(" / ").take(180)).append(". ")
             for (i in 0 until node.childCount) {
                 if (out.length >= MAX_SCREEN_TEXT) break
                 walk(node.getChild(i))
@@ -344,15 +348,27 @@ class JarvisAccessibilityService : AccessibilityService() {
     private fun click(target: String): Boolean {
         if (target.isBlank()) return false
         val root = rootInActiveWindow ?: return false
-        val nodes = root.findAccessibilityNodeInfosByText(target.take(80))
-        for (node in nodes) {
-            var current: AccessibilityNodeInfo? = node
-            while (current != null) {
-                if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
-                current = current.parent
+        val wanted = target.trim().lowercase(Locale.ROOT)
+        fun walk(node: AccessibilityNodeInfo?): Boolean {
+            if (node == null || node.isPassword) return false
+            val labels = listOf(
+                node.text?.toString().orEmpty(),
+                node.contentDescription?.toString().orEmpty(),
+                node.hintText?.toString().orEmpty()
+            ).map { it.lowercase(Locale.ROOT) }
+            if (labels.any { it.contains(wanted) }) {
+                var current: AccessibilityNodeInfo? = node
+                while (current != null) {
+                    if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                    current = current.parent
+                }
             }
+            for (i in 0 until node.childCount) {
+                if (walk(node.getChild(i))) return true
+            }
+            return false
         }
-        return false
+        return walk(root)
     }
 
     private fun type(value: String): Boolean {
