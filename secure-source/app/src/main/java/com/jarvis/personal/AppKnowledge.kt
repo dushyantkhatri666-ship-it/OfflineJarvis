@@ -89,26 +89,58 @@ object AppKnowledge {
     fun fileFolderLabels(folder: String): List<String> =
         folderMap.firstOrNull { it.first.equals(folder, true) }?.second ?: listOf(folder)
 
+    private val fileManagerTree = """
+        Internal storage/
+        ├── Alarms/
+        ├── Android/
+        │   ├── data/       [Android द्वारा सीमित; हर फ़ाइल ऐप को नहीं दिखती]
+        │   ├── media/      [ऐप्स का media; folder नाम अलग हो सकते हैं]
+        │   └── obb/        [Android द्वारा सीमित]
+        ├── DCIM/
+        │   └── Camera/
+        ├── Documents/
+        ├── Download/
+        ├── Movies/
+        ├── Music/
+        ├── Notifications/
+        ├── Pictures/
+        │   └── Screenshots/
+        ├── Podcasts/
+        └── Ringtones/
+        WhatsApp media का स्थान Android/WhatsApp version के अनुसार बदल सकता है।
+    """.trimIndent()
+
     fun screenContext(appLabel: String): String {
         val label = appLabel.lowercase()
         val category = when {
             listOf("file", "files", "manager", "फ़ाइल", "फाइल").any { label.contains(it) } ->
-                "File Manager: सामान्य ढाँचा Internal storage, Download, Documents, DCIM, Pictures, Movies, Music और Android folders का हो सकता है"
-            listOf("youtube").any { label.contains(it) } ->
-                "YouTube: Home, Shorts, Subscriptions, Search, Library और video player जैसे भाग हो सकते हैं"
-            listOf("whatsapp").any { label.contains(it) } ->
-                "WhatsApp: Chats, Updates, Communities, Calls, chat screen और attachment picker जैसे भाग हो सकते हैं"
-            listOf("chrome", "browser").any { label.contains(it) } ->
-                "Browser: address/search bar, tabs, menu, downloads और page content"
-            listOf("instagram").any { label.contains(it) } ->
-                "Instagram: Feed, Reels, Explore/Search, Messages, Profile और post actions"
-            listOf("settings").any { label.contains(it) } ->
-                "Settings: search, network, connected devices, apps, display, sound, privacy और system sections"
-            listOf("gmail").any { label.contains(it) } ->
-                "Gmail: inbox, labels, search, compose, message list और message actions"
-            listOf("maps").any { label.contains(it) } ->
-                "Maps: search, map, directions, saved places और location controls"
-            else -> "सामान्य Android ऐप स्क्रीन: visible text, buttons, input fields और scrollable areas को accessibility tree से पहचानना"
+                "File Manager structure: $fileManagerTree. फ़ोल्डर को स्क्रीन पर देखकर खोलना; Android/data और Android/obb पर सिस्टम प्रतिबंध लागू हो सकते हैं।"
+            "youtube" in label ->
+                "YouTube: Home, Shorts, Subscriptions, Search, Library, video player, comments और channel pages."
+            "whatsapp" in label ->
+                "WhatsApp: Chats, Updates, Communities, Calls, chat details, attachment picker और settings."
+            "chrome" in label || "browser" in label ->
+                "Browser: address/search bar, tabs, menu, downloads, bookmarks और webpage content."
+            "instagram" in label ->
+                "Instagram: Feed, Reels, Explore/Search, Messages, Profile, Stories और post actions."
+            "facebook" in label ->
+                "Facebook: Feed, Friends, Groups, Marketplace, Notifications, Menu और Messenger entry."
+            "telegram" in label ->
+                "Telegram: chat list, folders, search, channels, groups, message composer और attachments."
+            "gmail" in label ->
+                "Gmail: inbox, labels, search, compose, message list, message actions और attachments."
+            "maps" in label ->
+                "Maps: search, map, directions, saved places, route options और location controls."
+            "settings" in label ->
+                "Settings: search, network, connected devices, apps, display, sound, privacy और system sections."
+            "play" in label ->
+                "Play Store: Games, Apps, Search, app details, install/update buttons और account menu."
+            "phonepe" in label || "paytm" in label || "gpay" in label ->
+                "Payment app: home, scan/pay, balance, transaction history और profile; payment या money transfer से पहले user confirmation जरूरी."
+            "amazon" in label || "flipkart" in label || "myntra" in label || "meesho" in label ->
+                "Shopping app: home, categories, search, product details, cart, orders और account."
+            else ->
+                "सामान्य Android ऐप स्क्रीन: live accessibility tree से visible text, buttons, input fields और scrollable areas पहचानना."
         }
         return "वर्तमान ऐप $appLabel. $category"
     }
