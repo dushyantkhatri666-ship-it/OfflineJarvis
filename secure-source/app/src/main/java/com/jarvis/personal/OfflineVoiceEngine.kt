@@ -113,12 +113,23 @@ class OfflineVoiceEngine(
                 recognizer = rec
                 speechService = service
                 listening = true
+                val utteranceDelivered = AtomicBoolean(false)
                 service.startListening(object : RecognitionListener {
                     override fun onPartialResult(hypothesis: String?) {}
-                    override fun onResult(hypothesis: String?) {}
+                    // Vosk emits onResult when it detects the end of a spoken phrase
+                    // (normally after a short pause). Deliver it automatically so the
+                    // user does not have to tap the microphone a second time.
+                    override fun onResult(hypothesis: String?) {
+                        val text = parseText(hypothesis)
+                        if (text.isNotBlank() && utteranceDelivered.compareAndSet(false, true)) {
+                            main.post { onRecognized(text) }
+                        }
+                    }
                     override fun onFinalResult(hypothesis: String?) {
                         val text = parseText(hypothesis)
-                        if (text.isNotBlank()) main.post { onRecognized(text) }
+                        if (text.isNotBlank() && utteranceDelivered.compareAndSet(false, true)) {
+                            main.post { onRecognized(text) }
+                        }
                     }
                     override fun onError(exception: Exception?) {
                         status("आवाज़ पहचान में समस्या: ${exception?.message ?: "माइक जाँचें"}")
@@ -129,7 +140,7 @@ class OfflineVoiceEngine(
                         cleanupRecognizer()
                     }
                 })
-                status("मैं सुन रहा हूँ… कमांड बोलें, फिर माइक दबाकर रोकें।")
+                status("मैं सुन रहा हूँ… बोलना बंद करने पर आपकी बात अपने आप भेज दी जाएगी।")
             } catch (e: Exception) {
                 listening = false
                 cleanupRecognizer()
