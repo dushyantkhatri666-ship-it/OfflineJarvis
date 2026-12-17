@@ -315,7 +315,9 @@ class OfflineVoiceEngine(
 
     private fun recordAkshar(modelFile: File, recorder: AudioRecord) {
         val frame = ShortArray(1600) // 100 ms at 16 kHz
-        val preRoll = ArrayList<Float>(6400)
+        val preRoll = FloatArray(6400)
+        var preRollCount = 0
+        var preRollWrite = 0
         val captured = FloatArray(16000 * 30)
         var capturedCount = 0
         var speechStarted = false
@@ -343,14 +345,20 @@ class OfflineVoiceEngine(
                 val rms = kotlin.math.sqrt(energy / count).toFloat()
                 val now = System.currentTimeMillis()
                 if (!speechStarted) {
-                    for (value in chunk) preRoll.add(value)
-                    while (preRoll.size > 6400) preRoll.removeAt(0)
+                    for (value in chunk) {
+                        preRoll[preRollWrite] = value
+                        preRollWrite = (preRollWrite + 1) % preRoll.size
+                        if (preRollCount < preRoll.size) preRollCount++
+                    }
                     if (rms >= 0.012f) {
                         speechStarted = true
-                        for (value in preRoll) {
-                            if (capturedCount < captured.size) captured[capturedCount++] = value
+                        val oldest = (preRollWrite - preRollCount + preRoll.size) % preRoll.size
+                        for (i in 0 until preRollCount) {
+                            if (capturedCount < captured.size) {
+                                captured[capturedCount++] = preRoll[(oldest + i) % preRoll.size]
+                            }
                         }
-                        preRoll.clear()
+                        preRollCount = 0
                         lastVoiceAt = now
                         status("आवाज़ मिली… सुन रहा हूँ।")
                     }
