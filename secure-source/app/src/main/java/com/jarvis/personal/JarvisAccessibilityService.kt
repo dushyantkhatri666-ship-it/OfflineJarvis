@@ -192,8 +192,11 @@ class JarvisAccessibilityService : AccessibilityService() {
         val app = matchedAlias.second
 
         val suffixMarkers = listOf("search for", "find", "search", "सर्च", "खोज")
-        val prefixMarkers = listOf("search karo", "search kar", "सर्च करो", "सर्च कर",
-            "खोज करो", "खोज कर", "ढूंढो", "ढूँढो", "खोजो")
+        val prefixMarkers = listOf(
+            "search करो", "search कर", "सर्च करो", "सर्च कर", "खोज करो", "खोज कर",
+            "search karo", "search kar", "सर्च karo", "सर्च kar", "खोज karo", "खोज kar",
+            "ढूंढो", "ढूँढो", "खोजो"
+        )
         var searchText = ""
         val prefixMatch = prefixMarkers.mapNotNull { marker ->
             val index = text.indexOf(marker)
