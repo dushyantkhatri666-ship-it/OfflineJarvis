@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -31,8 +34,21 @@ class JarvisWakeService : Service() {
     private var recorder: AudioRecord? = null
     private var spotter: KeywordSpotter? = null
     private var commandRecognizer: SpeechRecognizer? = null
+    private val feedbackReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val message = intent?.getStringExtra(EXTRA_FEEDBACK).orEmpty()
+            if (message.isNotBlank()) updateNotification(message)
+        }
+    }
 
-    override fun onCreate() { super.onCreate(); isRunning = true; createChannel() }
+    override fun onCreate() {
+        super.onCreate()
+        isRunning = true
+        createChannel()
+        val filter = IntentFilter(ACTION_FEEDBACK)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(feedbackReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(feedbackReceiver, filter)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
@@ -178,6 +194,7 @@ class JarvisWakeService : Service() {
     }
 
     override fun onDestroy() {
+        try { unregisterReceiver(feedbackReceiver) } catch (_: Exception) {}
         running = false; recording = false
         try { recorder?.stop() } catch (_: Exception) {}
         try { recorder?.release() } catch (_: Exception) {}
@@ -193,6 +210,8 @@ class JarvisWakeService : Service() {
     companion object {
         const val ACTION_COMMAND = "com.jarvis.personal.WAKE_COMMAND"
         const val EXTRA_COMMAND = "wake_command"
+        const val ACTION_FEEDBACK = "com.jarvis.personal.WAKE_FEEDBACK"
+        const val EXTRA_FEEDBACK = "wake_feedback"
         private const val ACTION_STOP = "com.jarvis.personal.STOP_WAKE"
         private const val CHANNEL_ID = "jarvis_wake_word"
         private const val NOTIFICATION_ID = 7301
