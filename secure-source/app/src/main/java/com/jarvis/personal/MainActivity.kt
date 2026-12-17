@@ -375,7 +375,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "गूगल में सर्च करो", "इंटरनेट पर सर्च करो", "इंटरनेट में सर्च करो",
             "नेट पर खोजो", "वेब पर खोजो", "internet पर search"
         ).forEach { value = value.replace(it, " ", ignoreCase = true) }
-        return value.replace(Regex("\\\\s+"), " ").trim()
+        return value.replace(Regex("\\s+"), " ").trim()
     }
 
     private fun isInAppSearchRequest(command: String): Boolean {
