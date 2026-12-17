@@ -57,7 +57,7 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     private fun parseAppRequest(raw: String): AppRequest? {
-        var text = raw.lowercase(Locale.ROOT)
+        val text = raw.lowercase(Locale.ROOT)
         val appAliases = listOf(
             "यूट्यूब म्यूजिक" to "youtubemusic", "youtube music" to "youtubemusic",
             "यूट्यूब" to "youtube", "youtube" to "youtube",
@@ -68,29 +68,40 @@ class JarvisAccessibilityService : AccessibilityService() {
             "गैलरी" to "gallery", "gallery" to "gallery",
             "सेटिंग्स" to "settings", "सेटिंग" to "settings", "settings" to "settings"
         )
-        val app = appAliases.firstOrNull { text.contains(it.first) }?.second ?: return null
-        val searchMarkers = listOf("सर्च करो", "सर्च कर", "खोजो", "खोज करो", "ढूंढो", "ढूँढो", "search for", "search", "find")
+        val matchedAlias = appAliases.firstOrNull { text.contains(it.first) } ?: return null
+        val app = matchedAlias.second
+
+        val suffixMarkers = listOf("search for", "find", "search", "सर्च", "खोज")
+        val prefixMarkers = listOf("search karo", "search kar", "सर्च करो", "सर्च कर",
+            "खोज करो", "खोज कर", "ढूंढो", "ढूँढो", "खोजो")
         var searchText = ""
-        for (marker in searchMarkers) {
+        val prefixMatch = prefixMarkers.mapNotNull { marker ->
             val index = text.indexOf(marker)
-            if (index >= 0) {
-                searchText = text.substring(index + marker.length).trim()
-                break
+            if (index >= 0) Triple(index, marker.length, marker) else null
+        }.minByOrNull { it.first }
+        if (prefixMatch != null) {
+            searchText = text.substring(0, prefixMatch.first)
+        } else {
+            val suffixMatch = suffixMarkers.mapNotNull { marker ->
+                val index = text.indexOf(marker)
+                if (index >= 0) Triple(index, marker.length, marker) else null
+            }.minByOrNull { it.first }
+            if (suffixMatch != null) {
+                searchText = text.substring(suffixMatch.first + suffixMatch.second)
+                // If "search" is the last word, the requested title usually comes before it.
+                if (searchText.isBlank() && suffixMatch.third == "search") {
+                    searchText = text.substring(0, suffixMatch.first)
+                }
             }
         }
-        if (searchText.isBlank()) {
-            val marker = listOf("में", "पर").firstOrNull { text.contains(it) }
-            if (marker != null && (text.contains("सर्च") || text.contains("खोज"))) {
-                searchText = text.substringAfter(marker).substringAfter("सर्च", "").trim()
-            }
-        }
-        searchText = searchText
-            .replace(Regex("^(करो|कर|please)\\\\s*"), "")
-            .replace(Regex("(jarvis|जार्विस|खोलो|खोल दो|ओपन करो|ओपन|open|launch|start)"), "")
-            .trim()
-        if (searchText.isNotBlank()) {
-            searchText = searchText.replace(Regex("^(करो|कर)\\\\s*"), "").trim()
-        }
+
+        val removable = listOf(
+            matchedAlias.first, "खोलकर", "खोल कर", "खोलो", "खोल दो", "खोलना",
+            "उसमें", "उस मे", "उस पर", "में", "पर", "ऐप", "app", "करो", "कर",
+            "please", "jarvis", "जार्विस", "youtube", "search", "सर्च", "खोज"
+        )
+        removable.forEach { word -> searchText = searchText.replace(word, " ") }
+        searchText = searchText.replace(Regex("\\\\s+"), " ").trim()
         return AppRequest(app, searchText)
     }
 
