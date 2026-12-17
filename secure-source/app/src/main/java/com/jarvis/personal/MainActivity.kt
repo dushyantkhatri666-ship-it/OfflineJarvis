@@ -338,10 +338,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val target = query.substringAfter(' ').trim()
                 reply(if (JarvisAccessibilityService.clickText(target)) target + " पर क्लिक कर दिया।" else target + " स्क्रीन पर नहीं मिला।")
             }
-            command.startsWith("लिखो ") || command.startsWith("टाइप ") ||
-                command.startsWith("type ") -> {
-                val value = query.substringAfter(' ').trim()
-                reply(if (JarvisAccessibilityService.typeText(value)) "टेक्स्ट भर दिया।" else "टेक्स्ट नहीं भर पाया। पहले सही इनपुट बॉक्स चुनें और Accessibility चालू रखें।")
+            VoiceTextCommand.isCommand(query) -> {
+                val value = VoiceTextCommand.extract(query)
+                if (value.isBlank()) {
+                    reply("क्या टेक्स्ट लिखना है, वह बताइए।")
+                } else {
+                    reply(if (JarvisAccessibilityService.typeText(value)) "टेक्स्ट भर दिया।"
+                        else "टेक्स्ट नहीं भर पाया। पहले जिस बॉक्स में लिखना है उसे चुनें और Accessibility चालू रखें।")
+                }
             }
             command.contains("नीचे स्क्रॉल") || command.contains("scroll down") ||
                 command.contains("नीचे जाओ") -> reply(if (JarvisAccessibilityService.scroll("down")) "नीचे स्क्रॉल किया।" else "स्क्रॉल नहीं हो पाया।")
