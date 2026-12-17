@@ -24,7 +24,7 @@ object UiLearningMemory {
                 if (node == null || nodes.length() >= MAX_NODES || depth > 12 || node.isPassword) return
                 val className = node.className?.toString()?.substringAfterLast(".") ?: "View"
                 val rawId = try { node.viewIdResourceName.orEmpty().substringAfterLast("/") } catch (_: Exception) { "" }
-                val safeId = rawId.take(80).filter { it.isLetterOrDigit() || it == "_" }
+                val safeId = rawId.take(80).filter { it.isLetterOrDigit() || it == '_' }
                 val rect = Rect()
                 node.getBoundsInScreen(rect)
                 nodes.put(JSONObject()
