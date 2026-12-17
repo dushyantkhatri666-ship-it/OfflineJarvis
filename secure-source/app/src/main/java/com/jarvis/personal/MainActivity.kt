@@ -444,11 +444,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "खोलो", "खोल दो", "खोलना", "ओपन", "open", "launch", "start",
             "चालू करो", "चालू कर", "में जाओ", "पर जाओ"
         )
+        val exactAlias = AppKnowledge.aliases.any { command.trim() == it.first }
+        val exactInstalledLabel = installedLauncherApps().any {
+            it.loadLabel(packageManager).toString().trim().equals(command.trim(), ignoreCase = true)
+        }
         return launchWords.any { command.contains(it) } ||
-            command.startsWith("जाओ ") ||
-            command.contains("व्हाट्सएप") || command.contains("whatsapp") ||
-            command.contains("यूट्यूब") || command.contains("youtube") ||
-            command.contains("क्रोम") || command.contains("chrome")
+            command.startsWith("जाओ ") || exactAlias || exactInstalledLabel
     }
 
     private fun installedLauncherApps(): List<android.content.pm.ResolveInfo> {
