@@ -64,6 +64,8 @@ class OfflineVoiceEngine(
     @Volatile private var aksharRecordingThread: Thread? = null
     @Volatile private var phonemizerReady = false
 
+    fun hasOfflineTts(): Boolean = locateTtsFiles() != null
+
     fun modelsReady(): Boolean = SpeechRecognizer.isRecognitionAvailable(app) ||
         (AksharEngine.available && locateAksharModel() != null) || locateVoskModel() != null
     fun isListening(): Boolean = listening
