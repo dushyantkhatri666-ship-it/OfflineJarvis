@@ -112,8 +112,13 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             lower.startsWith("क्लिक ") || lower.startsWith("दबाओ ") ||
                 lower.startsWith("click ") || lower.startsWith("tap text ") -> {
-                val target = command.substringAfter(' ').trim()
-                feedback(if (click(target)) target + " पर क्लिक कर दिया।" else target + " स्क्रीन पर नहीं मिला।")
+                val target = when {
+                    lower.startsWith("tap text ") -> command.substringAfter("tap text ", ignoreCase = true).trim()
+                    lower.startsWith("click text ") -> command.substringAfter("click text ", ignoreCase = true).trim()
+                    lower.startsWith("click ") -> command.substringAfter("click ", ignoreCase = true).trim()
+                    else -> command.substringAfter(' ').trim()
+                }
+                feedback(if (target.isNotBlank() && click(target)) target + " पर क्लिक कर दिया।" else target + " स्क्रीन पर नहीं मिला।")
             }
             VoiceTextCommand.isCommand(command) -> {
                 val value = VoiceTextCommand.extract(command)
@@ -488,7 +493,20 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             return null
         }
-        val node = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root)
+        val learnedIds = UiLearningMemory.learnedEditableIds(this, foregroundPackage)
+        fun findLearnedEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null || node.isPassword) return null
+            val id = try { node.viewIdResourceName.orEmpty().substringAfterLast('/') } catch (_: Exception) { "" }
+            if (id in learnedIds && node.isEditable) return node
+            for (i in 0 until node.childCount) {
+                val found = findLearnedEditable(node.getChild(i))
+                if (found != null) return found
+            }
+            return null
+        }
+        val node = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: findLearnedEditable(root)
+            ?: findEditable(root)
         if (node == null || node.isPassword) return false
         node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val args = Bundle().apply {
