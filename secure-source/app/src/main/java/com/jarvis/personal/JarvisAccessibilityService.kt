@@ -164,7 +164,6 @@ class JarvisAccessibilityService : AccessibilityService() {
                 }
                 val button = findSearchButton(currentRoot)
                 if (button != null) button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                else field.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)
             }, 450)
         }
     }
