@@ -166,7 +166,7 @@ class JarvisWakeService : Service() {
         val pending = PendingIntent.getActivity(this, 1002, launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID,
-            buildNotification("आदेश सुना: " + command.take(75) + " — चलाने के लिए टैप करें", pending))
+            buildNotification("Wake Word से आदेश मिला — Jarvis उसे चला रहा है।", pending))
     }
 
     private fun buildNotification(message: String, contentIntent: PendingIntent? = PendingIntent.getActivity(
