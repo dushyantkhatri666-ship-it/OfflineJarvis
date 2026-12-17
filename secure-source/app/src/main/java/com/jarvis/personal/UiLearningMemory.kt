@@ -78,12 +78,18 @@ object UiLearningMemory {
         } catch (_: Exception) { }
     }
 
-    fun describe(context: Context, packageName: String): String = try {
-        val all = JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_APPS, "{}") ?: "{}")
-        val app = all.optJSONObject(packageName) ?: return "इस ऐप का layout अभी सीख रहा हूँ"
-        val count = app.optJSONArray("screens")?.length() ?: 0
-        "इस ऐप के " + count + " अलग स्क्रीन लेआउट लोकल रूप से सीखे हैं"
-    } catch (_: Exception) { "लोकल UI learning उपलब्ध है" }
+    fun describe(context: Context, packageName: String): String {
+        return try {
+            val all = JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_APPS, "{}") ?: "{}")
+            val app = all.optJSONObject(packageName)
+            if (app == null) "इस ऐप का layout अभी सीख रहा हूँ"
+            else {
+                val count = app.optJSONArray("screens")?.length() ?: 0
+                "इस ऐप के " + count + " अलग स्क्रीन लेआउट लोकल रूप से सीखे हैं"
+            }
+        } catch (_: Exception) { "लोकल UI learning उपलब्ध है" }
+    }
 
     fun clear(context: Context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_APPS).apply() }
 
