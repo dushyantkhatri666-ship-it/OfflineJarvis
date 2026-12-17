@@ -183,12 +183,13 @@ class JarvisAccessibilityService : AccessibilityService() {
     private fun parseAppRequest(raw: String): AppRequest? {
         val text = raw.lowercase(Locale.ROOT).trim()
         val hasAction = listOf(
-            "खोल", "ओपन", "open", "launch", "start", "जाओ",
-            "search", "सर्च", "खोज", "ढूंढ", "ढूँढ"
+            "खोल", "खोलो", "खोल दो", "kholo", "khol", "ओपन", "open", "launch", "start",
+            "जाओ", "search", "सर्च", "खोज", "ढूंढ", "ढूँढ"
         ).any { text.contains(it) }
         if (!hasAction) return null
+
         val appAliases = AppKnowledge.aliases.sortedByDescending { it.first.length }
-        val matchedAlias = appAliases.firstOrNull { text.contains(it.first) }
+        val matchedAlias = appAliases.firstOrNull { text.contains(it.first.lowercase(Locale.ROOT)) }
             ?: packageManager.queryIntentActivities(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
             ).asSequence()
@@ -198,42 +199,53 @@ class JarvisAccessibilityService : AccessibilityService() {
                 ?.lowercase(Locale.ROOT)
                 ?.let { it to it }
             ?: return null
-        val app = matchedAlias.second
 
-        val suffixMarkers = listOf("search for", "find", "search", "सर्च", "खोज")
-        val prefixMarkers = listOf(
-            "search करो", "search कर", "सर्च करो", "सर्च कर", "खोज करो", "खोज कर",
-            "search karo", "search kar", "सर्च karo", "सर्च kar", "खोज karo", "खोज kar",
-            "ढूंढो", "ढूँढो", "खोजो"
+        val app = matchedAlias.second
+        val markerRegex = Regex(
+            "(?:search|सर्च|खोज|ढूंढो|ढूँढो|खोजो)\\s*(?:(?:for|karo|kar|करो|कर)\\s*)?",
+            RegexOption.IGNORE_CASE
         )
-        var searchText = ""
-        val prefixMatch = prefixMarkers.mapNotNull { marker ->
-            val index = text.indexOf(marker)
-            if (index >= 0) Triple(index, marker.length, marker) else null
-        }.minByOrNull { it.first }
-        if (prefixMatch != null) {
-            searchText = text.substring(0, prefixMatch.first)
+        val marker = markerRegex.find(text)
+        var searchText = if (marker != null) {
+            text.substring(marker.range.last + 1)
         } else {
-            val suffixMatch = suffixMarkers.mapNotNull { marker ->
-                val index = text.indexOf(marker)
-                if (index >= 0) Triple(index, marker.length, marker) else null
-            }.minByOrNull { it.first }
-            if (suffixMatch != null) {
-                searchText = text.substring(suffixMatch.first + suffixMatch.second)
-                // If "search" is the last word, the requested title usually comes before it.
-                if (searchText.isBlank() && suffixMatch.third == "search") {
-                    searchText = text.substring(0, suffixMatch.first)
-                }
-            }
+            ""
         }
 
-        val removable = listOf(
-            matchedAlias.first, "खोलकर", "खोल कर", "खोलो", "खोल दो", "खोलना",
-            "उसमें", "उस मे", "उस पर", "में", "पर", "ऐप", "app", "करो", "कर",
-            "please", "jarvis", "जार्विस", "youtube", "search", "सर्च", "खोज"
+        // Also support the reverse wording: "Tarak Mehta YouTube par search karo".
+        if (searchText.isBlank() && marker != null) {
+            searchText = text.substring(0, marker.range.first)
+        }
+
+        val removablePhrases = listOf(
+            matchedAlias.first.lowercase(Locale.ROOT), app.lowercase(Locale.ROOT),
+            "youtube", "यूट्यूब", "खोलकर", "खोल कर", "खोलो", "खोल दो", "खोलना",
+            "kholo", "khol", "open", "launch", "start", "aur", "and", "usme", "us mein",
+            "उसमें", "उस मे", "उस पर", "इसमें", "इस मे", "में", "पर", "ऐप", "app",
+            "please", "jarvis", "जार्विस"
+        ).distinct()
+        removablePhrases.sortedByDescending { it.length }.forEach { phrase ->
+            searchText = searchText.replace(Regex("(?<![\\p{L}\\p{N}])" +
+                Regex.escape(phrase) + "(?![\\p{L}\\p{N}])"), " ")
+        }
+
+        // Remove trailing actions that describe what to do after search results appear.
+        searchText = searchText.replace(
+            Regex("\\b(?:and\\s+)?(?:click|tap|open)\\s+(?:on\\s+)?(?:the\\s+)?(?:first|top)\\s+(?:video|result).*?$"),
+            " "
+        ).replace(
+            Regex("\\b(?:aur\\s+)?(?:pehle|पहले)\\s+(?:video|वीडियो|result|नतीजे).*?$"),
+            " "
+        ).replace(
+            Regex("\\b(?:click|tap|दबाओ|क्लिक)\\s+(?:the\\s+)?(?:first|पहले).*?$"),
+            " "
         )
-        removable.forEach { word -> searchText = searchText.replace(word, " ") }
-        searchText = searchText.replace(Regex("\\s+"), " ").trim()
+        searchText = searchText
+            .replace(Regex("\\b(?:karo|kar|करो|कर)\\b"), " ")
+            .replace(Regex("[,;:]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
         if (app == "filemanager") {
             AppKnowledge.fileFolderFor(text)?.let { searchText = it }
         }
