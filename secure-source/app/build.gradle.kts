@@ -8,10 +8,10 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.jarvis.personal"
+        applicationId = "com.jarvis.personal.hybrid"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
+        versionCode = 1
         versionName = "3.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
