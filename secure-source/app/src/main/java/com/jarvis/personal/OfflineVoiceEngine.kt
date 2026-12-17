@@ -195,10 +195,11 @@ class OfflineVoiceEngine(
                         }
                         override fun onEvent(eventType: Int, params: Bundle?) {}
                     })
+                    val selectedLocale = if (recognitionLanguage == "en") "en-IN" else "hi-IN"
                     val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, selectedLocale)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, selectedLocale)
                         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
