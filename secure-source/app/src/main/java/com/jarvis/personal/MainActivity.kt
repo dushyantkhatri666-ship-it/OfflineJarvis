@@ -105,6 +105,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener {
                 voice.recognitionLanguage = if (voice.recognitionLanguage == "en") "hi" else "en"
                 prefs.edit().putString("voice_language", voice.recognitionLanguage).apply()
+                applyTtsLanguage()
                 text = if (voice.recognitionLanguage == "en") "भाषा: English" else "भाषा: हिंदी + Hinglish"
             }
         }
@@ -166,13 +167,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setContentView(root)
     }
 
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            val result = tts.setLanguage(Locale("hi", "IN"))
-            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts.language = Locale.US
-            }
+    private fun applyTtsLanguage() {
+        if (!::tts.isInitialized) return
+        val selected = if (::voice.isInitialized && voice.recognitionLanguage == "en") Locale.US else Locale("hi", "IN")
+        val result = tts.setLanguage(selected)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            tts.language = Locale.US
         }
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) applyTtsLanguage()
     }
 
     private fun toggleVoiceInput() {
@@ -650,8 +655,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     ) {
         AlertDialog.Builder(this).setTitle("स्क्रीन की जानकारी AI को भेजें?")
             .setMessage(
-                "Jarvis ने स्क्रीन से पढ़ा हुआ टेक्स्ट Online AI को भेजने से पहले आपकी अनुमति माँग रहा है। " +
-                    "इसमें निजी जानकारी हो सकती है। Password fields शामिल नहीं किए गए हैं।\n\n" +
+                "Jarvis स्क्रीन का पढ़ा हुआ टेक्स्ट, हाल की बातचीत के कुछ संदेश और सेव की हुई लोकल मेमोरी Online AI को भेजेगा। इसमें निजी जानकारी हो सकती है। Password fields शामिल नहीं किए गए हैं।\n\n" +
                     screenText.take(1000)
             )
             .setPositiveButton("भेजें") { _, _ ->
@@ -684,7 +688,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setRequestProperty("Authorization", "Bearer " + key)
                 }
                 val memory = prefs.getStringSet("memories", emptySet())?.joinToString("; ").orEmpty()
-                val systemText = "You are Jarvis, a concise helpful Hindi/Hinglish personal assistant. User's saved local notes: " + memory
+                val systemText = "You are Jarvis, a concise helpful personal assistant. Reply in the same language as the user (Hindi, English, or Hinglish). User's saved local notes: " + memory
                 val messages = org.json.JSONArray()
                     .put(JSONObject().put("role", "system").put("content", systemText))
                 previousConversation.forEach { line ->
@@ -731,7 +735,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         append("Jarvis: " + message)
         if (speak) {
             // Prefer the downloaded offline Hindi voice; use Android TTS as a fallback.
-            if (::voice.isInitialized && voice.hasOfflineTts()) {
+            if (::voice.isInitialized && voice.recognitionLanguage != "en" && voice.hasOfflineTts()) {
                 voice.speak(message.take(500))
             } else {
                 tts.speak(message.take(500), TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
