@@ -444,9 +444,10 @@ class JarvisAccessibilityService : AccessibilityService() {
         }
         val safeButton = findSafeSearchButton(root)
         if (safeButton != null && safeButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
-        val button = findButton(root)
-        if (button != null && button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
-        mainHandler.postDelayed({ submitInAppSearch(query, attempt + 1) }, 400)
+        // If no positively identified text-search button exists, do not guess or
+        // risk pressing the microphone. Leave the text in the field for manual submit.
+        feedback("सर्च टेक्स्ट भर दिया है। Search बटन स्पष्ट नहीं मिला, इसलिए माइक नहीं दबाया।")
+
     }
 
     override fun onInterrupt() {}
