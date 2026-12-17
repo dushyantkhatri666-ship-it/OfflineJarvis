@@ -55,16 +55,18 @@ class JarvisAccessibilityService : AccessibilityService() {
             val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val apps = packageManager.queryIntentActivities(launcher, 0).distinctBy { it.activityInfo.packageName }
             fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
-            val wanted = norm(request.appName)
+            val wantedKeys = AppKnowledge.appNameCandidates(request.appName).map { norm(it) }
             val match = apps.mapNotNull { info ->
                 val label = info.loadLabel(packageManager).toString()
                 val labelKey = norm(label)
                 val packageKey = norm(info.activityInfo.packageName.substringAfterLast('.'))
+                val exact = wantedKeys.any { it == labelKey || it == packageKey }
+                val starts = wantedKeys.any { labelKey.startsWith(it) || packageKey.startsWith(it) }
+                val contains = wantedKeys.any { labelKey.contains(it) || packageKey.contains(it) }
                 val score = when {
-                    labelKey == wanted || packageKey == wanted -> 120
-                    labelKey.startsWith(wanted) -> 100
-                    labelKey.contains(wanted) -> 90
-                    packageKey.contains(wanted) -> 75
+                    exact -> 120
+                    starts -> 100
+                    contains -> 75
                     else -> 0
                 }
                 if (score > 0) Triple(score, label, info) else null
