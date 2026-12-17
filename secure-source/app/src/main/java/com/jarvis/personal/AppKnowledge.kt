@@ -1,0 +1,111 @@
+package com.jarvis.personal
+
+/**
+ * Offline reference knowledge for common Android apps and file-manager layouts.
+ * Actual installed apps are still discovered dynamically from launcher activities.
+ */
+object AppKnowledge {
+    // Longer and more specific aliases appear first to avoid matching "Google" before "Google Maps".
+    val aliases: List<Pair<String, String>> = listOf(
+        "youtube music" to "youtubemusic", "यूट्यूब म्यूजिक" to "youtubemusic",
+        "google maps" to "maps", "गूगल मैप्स" to "maps", "गूगल मैप" to "maps",
+        "google photos" to "photos", "गूगल फोटोज" to "photos",
+        "google drive" to "drive", "गूगल ड्राइव" to "drive",
+        "google play store" to "playstore", "play store" to "playstore", "प्ले स्टोर" to "playstore",
+        "files by google" to "filemanager", "file manager" to "filemanager",
+        "filemanager" to "filemanager", "फाइल मैनेजर" to "filemanager",
+        "फाइल मैनेजर" to "filemanager", "फाइल्स" to "filemanager",
+        "whatsapp" to "whatsapp", "व्हाट्सएप" to "whatsapp", "वॉट्सऐप" to "whatsapp",
+        "instagram" to "instagram", "इंस्टाग्राम" to "instagram", "इंस्टा" to "instagram",
+        "facebook" to "facebook", "फेसबुक" to "facebook",
+        "messenger" to "messenger", "मैसेंजर" to "messenger",
+        "telegram" to "telegram", "टेलीग्राम" to "telegram",
+        "snapchat" to "snapchat", "स्नैपचैट" to "snapchat",
+        "chrome" to "chrome", "google chrome" to "chrome", "क्रोम" to "chrome", "गूगल क्रोम" to "chrome",
+        "gmail" to "gmail", "जीमेल" to "gmail",
+        "google" to "google", "गूगल" to "google",
+        "camera" to "camera", "कैमरा" to "camera",
+        "gallery" to "gallery", "गैलरी" to "gallery",
+        "photos" to "photos", "फोटो" to "photos",
+        "settings" to "settings", "सेटिंग्स" to "settings", "सेटिंग" to "settings",
+        "phone" to "phone", "फोन" to "phone", "dialer" to "phone",
+        "messages" to "messages", "message" to "messages", "मैसेज" to "messages", "संदेश" to "messages",
+        "contacts" to "contacts", "कॉन्टैक्ट्स" to "contacts", "संपर्क" to "contacts",
+        "clock" to "clock", "घड़ी" to "clock", "alarm" to "clock",
+        "calendar" to "calendar", "कैलेंडर" to "calendar",
+        "calculator" to "calculator", "कैलकुलेटर" to "calculator",
+        "youtube" to "youtube", "यूट्यूब" to "youtube",
+        "spotify" to "spotify", "स्पॉटिफाई" to "spotify",
+        "amazon" to "amazon", "अमेज़न" to "amazon", "अमेजॉन" to "amazon",
+        "flipkart" to "flipkart", "फ्लिपकार्ट" to "flipkart",
+        "myntra" to "myntra", "मिंत्रा" to "myntra",
+        "meesho" to "meesho", "मीशो" to "meesho",
+        "phonepe" to "phonepe", "फोनपे" to "phonepe",
+        "paytm" to "paytm", "पेटीएम" to "paytm",
+        "google pay" to "gpay", "gpay" to "gpay", "गूगल पे" to "gpay",
+        "bhim" to "bhim", "भीम" to "bhim",
+        "maps" to "maps", "मैप्स" to "maps",
+        "zomato" to "zomato", "जोमैटो" to "zomato",
+        "swiggy" to "swiggy", "स्विगी" to "swiggy",
+        "uber" to "uber", "उबर" to "uber",
+        "ola" to "ola", "ओला" to "ola",
+        "irctc" to "irctc", "आईआरसीटीसी" to "irctc",
+        "truecaller" to "truecaller", "ट्रूकॉलर" to "truecaller",
+        "reddit" to "reddit", "रेडिट" to "reddit",
+        "x" to "x", "twitter" to "x", "ट्विटर" to "x",
+        "chatgpt" to "chatgpt", "चैटजीपीटी" to "chatgpt",
+        "play store" to "playstore", "प्ले स्टोर" to "playstore"
+    )
+
+    private val folderMap: List<Pair<String, List<String>>> = listOf(
+        "Download" to listOf("Download", "Downloads", "डाउनलोड"),
+        "Documents" to listOf("Documents", "दस्तावेज़", "डॉक्यूमेंट"),
+        "DCIM" to listOf("DCIM"),
+        "Camera" to listOf("Camera", "कैमरा"),
+        "Pictures" to listOf("Pictures", "तस्वीरें", "फोटो"),
+        "Screenshots" to listOf("Screenshots", "स्क्रीनशॉट"),
+        "Movies" to listOf("Movies", "Videos", "वीडियो"),
+        "Music" to listOf("Music", "Audio", "संगीत"),
+        "Android" to listOf("Android"),
+        "Android/media" to listOf("media"),
+        "WhatsApp" to listOf("WhatsApp"),
+        "Telegram" to listOf("Telegram")
+    )
+
+    fun fileFolderFor(command: String): String? {
+        val s = command.lowercase()
+        val fileManagerMentioned = listOf("file manager", "filemanager", "files by google", "फाइल मैनेजर", "फाइल्स")
+            .any { s.contains(it) }
+        if (!fileManagerMentioned) return null
+        return folderMap.firstOrNull { (_, labels) ->
+            labels.any { s.contains(it.lowercase()) }
+        }?.first
+    }
+
+    fun fileFolderLabels(folder: String): List<String> =
+        folderMap.firstOrNull { it.first.equals(folder, true) }?.second ?: listOf(folder)
+
+    fun screenContext(appLabel: String): String {
+        val label = appLabel.lowercase()
+        val category = when {
+            listOf("file", "files", "manager", "फ़ाइल", "फाइल").any { label.contains(it) } ->
+                "File Manager: सामान्य ढाँचा Internal storage, Download, Documents, DCIM, Pictures, Movies, Music और Android folders का हो सकता है"
+            listOf("youtube").any { label.contains(it) } ->
+                "YouTube: Home, Shorts, Subscriptions, Search, Library और video player जैसे भाग हो सकते हैं"
+            listOf("whatsapp").any { label.contains(it) } ->
+                "WhatsApp: Chats, Updates, Communities, Calls, chat screen और attachment picker जैसे भाग हो सकते हैं"
+            listOf("chrome", "browser").any { label.contains(it) } ->
+                "Browser: address/search bar, tabs, menu, downloads और page content"
+            listOf("instagram").any { label.contains(it) } ->
+                "Instagram: Feed, Reels, Explore/Search, Messages, Profile और post actions"
+            listOf("settings").any { label.contains(it) } ->
+                "Settings: search, network, connected devices, apps, display, sound, privacy और system sections"
+            listOf("gmail").any { label.contains(it) } ->
+                "Gmail: inbox, labels, search, compose, message list और message actions"
+            listOf("maps").any { label.contains(it) } ->
+                "Maps: search, map, directions, saved places और location controls"
+            else -> "सामान्य Android ऐप स्क्रीन: visible text, buttons, input fields और scrollable areas को accessibility tree से पहचानना"
+        }
+        return "वर्तमान ऐप $appLabel. $category"
+    }
+}
