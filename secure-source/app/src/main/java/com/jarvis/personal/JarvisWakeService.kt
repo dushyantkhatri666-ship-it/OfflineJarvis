@@ -20,6 +20,9 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
@@ -36,10 +39,17 @@ class JarvisWakeService : Service() {
     private var recorder: AudioRecord? = null
     private var spotter: KeywordSpotter? = null
     private var commandRecognizer: SpeechRecognizer? = null
+    private var feedbackTts: TextToSpeech? = null
+    @Volatile private var feedbackTtsReady = false
+    @Volatile private var pendingFeedback: String? = null
     private val feedbackReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val message = intent?.getStringExtra(EXTRA_FEEDBACK).orEmpty()
-            if (message.isNotBlank()) updateNotification(message)
+            if (message.isNotBlank()) {
+                updateNotification(message)
+                commandInProgress = true
+                if (feedbackTtsReady) speakFeedback(message) else pendingFeedback = message
+            }
         }
     }
 
@@ -50,6 +60,48 @@ class JarvisWakeService : Service() {
         val filter = IntentFilter(ACTION_FEEDBACK)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(feedbackReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(feedbackReceiver, filter)
+        feedbackTts = TextToSpeech(this) { status ->
+            main.post {
+                if (status == TextToSpeech.SUCCESS) {
+                    val engine = feedbackTts
+                    if (engine != null) {
+                        val languageResult = engine.setLanguage(Locale("hi", "IN"))
+                        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                            languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                            engine.language = Locale.US
+                        }
+                        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {}
+                            override fun onDone(utteranceId: String?) {
+                                if (utteranceId == "jarvis_background_feedback") main.post { commandInProgress = false }
+                            }
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) {
+                                if (utteranceId == "jarvis_background_feedback") main.post { commandInProgress = false }
+                            }
+                            override fun onError(utteranceId: String?, errorCode: Int) {
+                                if (utteranceId == "jarvis_background_feedback") main.post { commandInProgress = false }
+                            }
+                        })
+                        feedbackTtsReady = true
+                        pendingFeedback?.let {
+                            pendingFeedback = null
+                            speakFeedback(it)
+                        }
+                    }
+                } else {
+                    feedbackTtsReady = false
+                    commandInProgress = false
+                    pendingFeedback = null
+                }
+            }
+        }
+    }
+
+    private fun speakFeedback(message: String) {
+        val engine = feedbackTts ?: run { commandInProgress = false; return }
+        val result = engine.speak(message.take(220), TextToSpeech.QUEUE_FLUSH, null, "jarvis_background_feedback")
+        if (result == TextToSpeech.ERROR) commandInProgress = false
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -282,6 +334,11 @@ class JarvisWakeService : Service() {
         main.post { releaseCommandRecognizer() }
         try { spotter?.release() } catch (_: Exception) {}
         spotter = null; isRunning = false
+        try { feedbackTts?.stop() } catch (_: Exception) {}
+        try { feedbackTts?.shutdown() } catch (_: Exception) {}
+        feedbackTts = null
+        feedbackTtsReady = false
+        pendingFeedback = null
         try { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID) } catch (_: Exception) {}
         super.onDestroy()
     }
