@@ -398,7 +398,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val hasKnownApp = listOf(
             "youtube", "यूट्यूब", "whatsapp", "व्हाट्सएप", "chrome", "क्रोम",
             "play store", "प्ले स्टोर", "camera", "कैमरा", "gallery", "गैलरी",
-            "settings", "सेटिंग"
+            "settings", "सेटिंग", "इंस्टाग्राम", "इंस्टा", "instagram",
+            "फेसबुक", "facebook", "टेलीग्राम", "telegram", "जीमेल", "gmail",
+            "स्पॉटिफाई", "spotify", "स्नैपचैट", "snapchat", "अमेज़न", "amazon",
+            "फ्लिपकार्ट", "flipkart", "फोनपे", "phonepe", "पेटीएम", "paytm",
+            "गूगल मैप्स", "मैप्स", "maps"
         ).any { command.contains(it) } || installedLauncherApps().any { info ->
             val label = info.loadLabel(packageManager).toString().lowercase(Locale.ROOT).trim()
             label.length >= 2 && command.contains(label)
@@ -487,7 +491,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "प्ले स्टोर" to "playstore", "प्लेस्टोर" to "playstore",
             "मैप्स" to "maps", "मैप" to "maps", "फोन" to "phone",
             "कॉन्टैक्ट्स" to "contacts", "संपर्क" to "contacts",
-            "मैसेज" to "messages", "संदेश" to "messages"
+            "मैसेज" to "messages", "संदेश" to "messages",
+            "इंस्टाग्राम" to "instagram", "इंस्टा" to "instagram",
+            "फेसबुक" to "facebook", "टेलीग्राम" to "telegram",
+            "जीमेल" to "gmail", "स्पॉटिफाई" to "spotify",
+            "स्नैपचैट" to "snapchat", "अमेज़न" to "amazon",
+            "फ्लिपकार्ट" to "flipkart", "फोनपे" to "phonepe",
+            "पेटीएम" to "paytm", "गूगल मैप्स" to "maps"
         )
         aliases.forEach { (spoken, canonical) ->
             wantedText = wantedText.replace(spoken, " $canonical ")
