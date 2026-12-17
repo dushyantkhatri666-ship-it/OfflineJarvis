@@ -10,17 +10,17 @@
     </queries>
     <application
         android:allowBackup="false"
-        android:label="Offline Jarvis"
+        android:label="Offline Jarvis Hybrid"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name="com.jarvis.personal.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
         <service
-            android:name=".JarvisAccessibilityService"
+            android:name="com.jarvis.personal.JarvisAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true"
             android:label="Jarvis Phone Control">
