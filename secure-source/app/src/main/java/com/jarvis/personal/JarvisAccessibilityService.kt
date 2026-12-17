@@ -9,6 +9,9 @@ import android.os.Build
 import java.util.Locale
 import android.graphics.Path
 import android.os.Bundle
+import android.net.Uri
+import java.text.SimpleDateFormat
+import java.util.Date
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -29,34 +32,136 @@ class JarvisAccessibilityService : AccessibilityService() {
     private data class AppRequest(val appName: String, val searchText: String)
 
     private fun executeVoiceCommand(raw: String): Boolean {
-        val request = parseAppRequest(raw) ?: return false
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = packageManager.queryIntentActivities(launcher, 0).distinctBy { it.activityInfo.packageName }
-        fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
-        val wanted = norm(request.appName)
-        val match = apps.mapNotNull { info ->
-            val label = info.loadLabel(packageManager).toString()
-            val labelKey = norm(label)
-            val packageKey = norm(info.activityInfo.packageName.substringAfterLast('.'))
-            val score = when {
-                labelKey == wanted || packageKey == wanted -> 120
-                labelKey.startsWith(wanted) -> 100
-                labelKey.contains(wanted) -> 90
-                packageKey.contains(wanted) -> 75
-                else -> 0
+        val command = raw.trim()
+        if (command.isBlank()) return false
+        val lower = command.lowercase(Locale.ROOT)
+
+        if (isWebSearchRequest(lower)) {
+            val term = extractWebSearchQuery(command)
+            if (term.isBlank()) { feedback("क्या खोज करना है, बताइए।"); return true }
+            return try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(term)))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                feedback("इंटरनेट पर खोज खोल रहा हूँ: " + term)
+                true
+            } catch (_: Exception) {
+                feedback("वेब ब्राउज़र नहीं खुल पाया।")
+                false
             }
-            if (score > 0) Triple(score, label, info) else null
-        }.maxByOrNull { it.first } ?: return false
-        try {
-            val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                .setClassName(match.third.activityInfo.packageName, match.third.activityInfo.name)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(launch)
-            if (request.searchText.isNotBlank()) {
-                mainHandler.postDelayed({ performInAppSearch(request.searchText) }, 1800)
+        }
+
+        val request = parseAppRequest(command)
+        if (request != null) {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = packageManager.queryIntentActivities(launcher, 0).distinctBy { it.activityInfo.packageName }
+            fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
+            val wanted = norm(request.appName)
+            val match = apps.mapNotNull { info ->
+                val label = info.loadLabel(packageManager).toString()
+                val labelKey = norm(label)
+                val packageKey = norm(info.activityInfo.packageName.substringAfterLast('.'))
+                val score = when {
+                    labelKey == wanted || packageKey == wanted -> 120
+                    labelKey.startsWith(wanted) -> 100
+                    labelKey.contains(wanted) -> 90
+                    packageKey.contains(wanted) -> 75
+                    else -> 0
+                }
+                if (score > 0) Triple(score, label, info) else null
+            }.maxByOrNull { it.first }
+            if (match == null) {
+                feedback("माँगा गया ऐप नहीं मिला।")
+                return false
             }
-            return true
-        } catch (_: Exception) { return false }
+            return try {
+                val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClassName(match.third.activityInfo.packageName, match.third.activityInfo.name)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launch)
+                feedback(if (request.searchText.isBlank()) match.second + " खोल रहा हूँ।"
+                    else match.second + " खोलकर " + request.searchText + " खोजने की कोशिश करूँगा।")
+                if (request.searchText.isNotBlank()) {
+                    mainHandler.postDelayed({ performInAppSearch(request.searchText) }, 1800)
+                }
+                true
+            } catch (_: Exception) {
+                feedback("ऐप नहीं खुल पाया।")
+                false
+            }
+        }
+
+        when {
+            lower.contains("वापस") || lower == "back" -> {
+                feedback(if (performGlobalAction(GLOBAL_ACTION_BACK)) "वापस जा रहा हूँ।" else "Back नहीं कर पाया।")
+            }
+            lower.contains("होम स्क्रीन") || lower == "home" || lower == "होम" ->
+                feedback(if (performGlobalAction(GLOBAL_ACTION_HOME)) "होम स्क्रीन खोल रहा हूँ।" else "Home नहीं खुल पाया।")
+            lower.contains("स्क्रीन पढ़") || lower.contains("स्क्रीन पर क्या") ||
+                lower.contains("क्या दिख") || lower.contains("read screen") ->
+                feedback(screenText().ifBlank { "इस स्क्रीन का टेक्स्ट पढ़ नहीं पाया।" })
+            lower.startsWith("क्लिक ") || lower.startsWith("दबाओ ") ||
+                lower.startsWith("click ") || lower.startsWith("tap text ") -> {
+                val target = command.substringAfter(' ').trim()
+                feedback(if (click(target)) target + " पर क्लिक कर दिया।" else target + " स्क्रीन पर नहीं मिला।")
+            }
+            lower.startsWith("लिखो ") || lower.startsWith("टाइप ") || lower.startsWith("type ") -> {
+                val value = command.substringAfter(' ').trim()
+                feedback(if (type(value)) "टेक्स्ट भर दिया।" else "टेक्स्ट नहीं भर पाया।")
+            }
+            lower.contains("नीचे स्क्रॉल") || lower.contains("scroll down") || lower.contains("नीचे जाओ") ->
+                feedback(if (scroll("down")) "नीचे स्क्रॉल किया।" else "स्क्रॉल नहीं हो पाया।")
+            lower.contains("ऊपर स्क्रॉल") || lower.contains("scroll up") || lower.contains("ऊपर जाओ") ->
+                feedback(if (scroll("up")) "ऊपर स्क्रॉल किया।" else "स्क्रॉल नहीं हो पाया।")
+            lower.contains("notification") || lower.contains("नोटिफिकेशन") || lower.contains("सूचना पैनल") ->
+                feedback(if (performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)) "नोटिफिकेशन खोल रहा हूँ।" else "नोटिफिकेशन नहीं खुले।")
+            lower.contains("quick settings") || lower.contains("क्विक सेटिंग") ->
+                feedback(if (performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)) "क्विक सेटिंग खोल रहा हूँ।" else "क्विक सेटिंग नहीं खुली।")
+            lower.contains("recent apps") || lower.contains("हाल के ऐप") ->
+                feedback(if (performGlobalAction(GLOBAL_ACTION_RECENTS)) "हाल के ऐप खोल रहा हूँ।" else "Recent Apps नहीं खुले।")
+            lower.contains("power menu") || lower.contains("पावर मेन्यू") ->
+                feedback(if (performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)) "पावर मेन्यू खोल रहा हूँ।" else "पावर मेन्यू नहीं खुला।")
+            lower.contains("lock screen") || lower.contains("फोन लॉक") ->
+                feedback(if (Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)) "फोन लॉक कर रहा हूँ।" else "फोन लॉक नहीं कर पाया।")
+            lower.contains("समय") || lower == "time" -> {
+                val time = SimpleDateFormat("hh:mm a", Locale("hi", "IN")).format(Date())
+                feedback("अभी समय है " + time)
+            }
+            lower.startsWith("याद रखो ") || lower.startsWith("याद रखना ") || lower.startsWith("remember ") -> {
+                val fact = command.substringAfter(' ').trim()
+                if (fact.isNotBlank()) {
+                    val prefs = getSharedPreferences("jarvis_settings", MODE_PRIVATE)
+                    val memories = prefs.getStringSet("memories", emptySet())?.toMutableSet() ?: mutableSetOf()
+                    memories.add(fact.take(240))
+                    prefs.edit().putStringSet("memories", memories).apply()
+                    feedback("यह बात लोकल मेमोरी में सेव कर ली।")
+                } else feedback("क्या याद रखना है?")
+            }
+            else -> feedback("इस कमांड के लिए Jarvis ऐप खोलें। Online AI सवाल ऐप के अंदर चलेंगे।")
+        }
+        return true
+    }
+
+    private fun isWebSearchRequest(command: String): Boolean =
+        listOf("internet par search", "internet me search", "web search",
+            "google par search", "google me search", "गूगल पर सर्च", "गूगल में सर्च",
+            "इंटरनेट पर सर्च", "इंटरनेट में सर्च", "नेट पर खोज", "वेब पर खोज")
+            .any { command.contains(it) }
+
+    private fun extractWebSearchQuery(raw: String): String {
+        var value = raw
+        listOf("internet par search karo", "internet me search karo", "web search karo",
+            "google par search karo", "google me search karo", "गूगल पर सर्च करो",
+            "गूगल में सर्च करो", "इंटरनेट पर सर्च करो", "इंटरनेट में सर्च करो",
+            "नेट पर खोजो", "वेब पर खोजो").forEach {
+            value = value.replace(it, " ", ignoreCase = true)
+        }
+        return value.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun feedback(message: String) {
+        sendBroadcast(Intent(JarvisWakeService.ACTION_FEEDBACK)
+            .setPackage(packageName)
+            .putExtra(JarvisWakeService.EXTRA_FEEDBACK, message.take(220)))
     }
 
     private fun parseAppRequest(raw: String): AppRequest? {
