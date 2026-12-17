@@ -114,33 +114,34 @@ class OfflineVoiceEngine(
                 speechService = service
                 listening = true
                 val utteranceDelivered = AtomicBoolean(false)
+                fun deliverUtterance(hypothesis: String?) {
+                    val text = parseText(hypothesis)
+                    if (text.isBlank() || !utteranceDelivered.compareAndSet(false, true)) return
+                    // Stop recording as soon as Vosk detects a pause/end-of-phrase.
+                    // This releases the microphone and avoids leaving the recognizer
+                    // running in the background on low-memory phones.
+                    try { service.stop() } catch (_: Exception) {}
+                    worker.execute { cleanupRecognizer() }
+                    main.post { onRecognized(text) }
+                }
                 service.startListening(object : RecognitionListener {
                     override fun onPartialResult(hypothesis: String?) {}
-                    // Vosk emits onResult when it detects the end of a spoken phrase
-                    // (normally after a short pause). Deliver it automatically so the
-                    // user does not have to tap the microphone a second time.
                     override fun onResult(hypothesis: String?) {
-                        val text = parseText(hypothesis)
-                        if (text.isNotBlank() && utteranceDelivered.compareAndSet(false, true)) {
-                            main.post { onRecognized(text) }
-                        }
+                        deliverUtterance(hypothesis)
                     }
                     override fun onFinalResult(hypothesis: String?) {
-                        val text = parseText(hypothesis)
-                        if (text.isNotBlank() && utteranceDelivered.compareAndSet(false, true)) {
-                            main.post { onRecognized(text) }
-                        }
+                        deliverUtterance(hypothesis)
                     }
                     override fun onError(exception: Exception?) {
                         status("आवाज़ पहचान में समस्या: ${exception?.message ?: "माइक जाँचें"}")
-                        cleanupRecognizer()
+                        worker.execute { cleanupRecognizer() }
                     }
                     override fun onTimeout() {
-                        status("सुनना बंद हुआ। दोबारा बोलने के लिए माइक दबाएँ।")
-                        cleanupRecognizer()
+                        status("कुछ सुनाई नहीं दिया। दोबारा बोलने के लिए माइक दबाएँ।")
+                        worker.execute { cleanupRecognizer() }
                     }
                 })
-                status("मैं सुन रहा हूँ… बोलना बंद करने पर आपकी बात अपने आप भेज दी जाएगी।")
+                status("मैं सुन रहा हूँ… बोलना बंद करें, थोड़ी चुप्पी पर बात अपने आप भेज दूँगा।")
             } catch (e: Exception) {
                 listening = false
                 cleanupRecognizer()
