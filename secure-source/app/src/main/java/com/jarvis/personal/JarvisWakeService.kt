@@ -239,8 +239,9 @@ class JarvisWakeService : Service() {
     }
 
     private fun showCommandNotification(command: String) {
+        // Notification tap only opens the assistant; the broadcast already delivered
+        // the command to the foreground Activity or the background AccessibilityService.
         val launch = Intent(this, MainActivity::class.java)
-            .putExtra(EXTRA_COMMAND, command)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(this, 1002, launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
