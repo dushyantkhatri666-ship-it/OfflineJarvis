@@ -63,6 +63,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         )
 
+        voice.recognitionLanguage = prefs.getString("voice_language", "hi") ?: "hi"
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18, 18, 18, 12)
@@ -96,6 +98,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val command = input.text.toString()
                 input.setText("")
                 handle(command)
+            }
+        }
+        val languageButton = Button(this).apply {
+            text = if (voice.recognitionLanguage == "en") "भाषा: English" else "भाषा: हिंदी + Hinglish"
+            setOnClickListener {
+                voice.recognitionLanguage = if (voice.recognitionLanguage == "en") "hi" else "en"
+                prefs.edit().putString("voice_language", voice.recognitionLanguage).apply()
+                text = if (voice.recognitionLanguage == "en") "भाषा: English" else "भाषा: हिंदी + Hinglish"
             }
         }
         voiceRow.addView(micButton, LinearLayout.LayoutParams(0, -2, 1f))
@@ -145,6 +155,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(statusText)
         root.addView(input)
         root.addView(voiceRow)
+        root.addView(languageButton)
         root.addView(wakeButton)
         root.addView(modelButton)
         root.addView(accessibility)
