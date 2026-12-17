@@ -494,8 +494,8 @@ class JarvisAccessibilityService : AccessibilityService() {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
-        val focused = node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        val success = focused && node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         UiLearningMemory.noteAction(this, foregroundPackage, "type", success)
         return success
     }
