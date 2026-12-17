@@ -258,8 +258,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onPause() {
-        // Keep the command receiver registered while another app is in front.
-        // The foreground wake service keeps the process alive during listening.
+        // In background, let AccessibilityService handle the wake command.
+        // Keeping both receivers active would execute the same command twice.
+        if (wakeReceiverRegistered) {
+            try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
+            wakeReceiverRegistered = false
+        }
         super.onPause()
     }
 
