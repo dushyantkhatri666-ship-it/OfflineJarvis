@@ -263,15 +263,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val launcherIntent = if (targetPackage != null) {
             packageManager.getLaunchIntentForPackage(targetPackage)
         } else {
-            val apps = packageManager.queryIntentActivities(
-                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
-            )
-            val exact = apps.firstOrNull {
-                it.loadLabel(packageManager).toString().equals(cleaned, ignoreCase = true)
-            }
-            exact?.let {
+            val launchQuery = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = packageManager.queryIntentActivities(launchQuery, 0)
+            fun normalize(value: String): String = value.lowercase(Locale.ROOT)
+                .replace(Regex("[^\\p{L}\\p{N}]"), "")
+            val wanted = normalize(cleaned)
+            val ranked = apps.mapNotNull { info ->
+                val label = info.loadLabel(packageManager).toString()
+                val labelKey = normalize(label)
+                val packageKey = normalize(info.activityInfo.packageName.substringAfterLast('.'))
+                val score = when {
+                    wanted.isBlank() -> 0
+                    labelKey == wanted -> 100
+                    labelKey.startsWith(wanted) -> 80
+                    labelKey.contains(wanted) -> 65
+                    packageKey == wanted -> 60
+                    packageKey.contains(wanted) -> 45
+                    else -> 0
+                }
+                if (score == 0) null else Triple(score, label, info)
+            }.sortedByDescending { it.first }
+            val best = ranked.firstOrNull()
+            if (best == null) {
+                null
+            } else if (ranked.size > 1 && ranked[1].first == best.first &&
+                ranked[1].second != best.second
+            ) {
+                reply("इस नाम से एक से ज्यादा ऐप मिले: " + ranked.takeWhile { it.first == best.first }.joinToString(", ") { it.second } + "। ऐप का पूरा नाम बोलें।")
+                null
+            } else {
+                val info = best.third
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                    .setClassName(it.activityInfo.packageName, it.activityInfo.name)
+                    .setClassName(info.activityInfo.packageName, info.activityInfo.name)
             }
         }
         if (launcherIntent != null) {
