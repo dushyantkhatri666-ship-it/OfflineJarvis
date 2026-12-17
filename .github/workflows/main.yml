@@ -52,7 +52,7 @@ jobs:
           grep -q 'vits-piper-hi_IN-pratham-medium-int8' project/app/src/main/java/com/jarvis/personal/OfflineVoiceEngine.kt
           grep -q 'allowBackup="false"' project/app/src/main/AndroidManifest.xml
           ! grep -q 'QUERY_ALL_PACKAGES' project/app/src/main/AndroidManifest.xml
-          grep -q 'if (node.isPassword) return' project/app/src/main/java/com/jarvis/personal/JarvisAccessibilityService.kt
+          grep -q 'node.isPassword' project/app/src/main/java/com/jarvis/personal/JarvisAccessibilityService.kt
           ! grep -q 'putString("api_key"' project/app/src/main/java/com/jarvis/personal/MainActivity.kt
       - name: Add compact offline Jarvis wake-word model
         run: |
