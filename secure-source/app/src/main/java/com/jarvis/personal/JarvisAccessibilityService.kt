@@ -344,6 +344,24 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event?.packageName?.toString()?.let { foregroundPackage = it }
+        val type = event?.eventType ?: return
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            type == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+            val pkg = foregroundPackage
+            if (pkg.isNotBlank() && pkg != packageName) {
+                mainHandler.removeCallbacks(learnScreenRunnable)
+                mainHandler.postDelayed(learnScreenRunnable, 450)
+            }
+        }
+    }
+
+    private val learnScreenRunnable = Runnable {
+        val pkg = foregroundPackage
+        val root = rootInActiveWindow
+        if (pkg.isNotBlank() && pkg != packageName && root != null) {
+            UiLearningMemory.observe(this, pkg, root)
+        }
     }
     override fun onDestroy() {
         try { unregisterReceiver(wakeCommandReceiver) } catch (_: Exception) {}
@@ -358,6 +376,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(foregroundPackage, 0)).toString()
         } catch (_: Exception) { foregroundPackage }
         out.append(AppKnowledge.screenContext(currentLabel)).append(". ")
+        out.append(UiLearningMemory.describe(this, foregroundPackage)).append(". ")
         fun walk(node: AccessibilityNodeInfo?) {
             if (node == null || out.length >= MAX_SCREEN_TEXT || node.isPassword) return
             val labels = listOf(
@@ -398,7 +417,9 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             return false
         }
-        return walk(root)
+        val success = walk(root)
+        UiLearningMemory.noteAction(this, foregroundPackage, "click", success)
+        return success
     }
 
     private fun type(value: String): Boolean {
@@ -426,7 +447,9 @@ class JarvisAccessibilityService : AccessibilityService() {
         val node = findScrollable(root) ?: return false
         val action = if (direction == "up") AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
             else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-        return node.performAction(action)
+        val success = node.performAction(action)
+        UiLearningMemory.noteAction(this, foregroundPackage, "scroll", success)
+        return success
     }
 
     companion object {
