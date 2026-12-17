@@ -368,8 +368,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }.minByOrNull { it.first } ?: return raw
         val before = lower.substring(0, marker.first)
         val after = lower.substring(marker.first + marker.second.length)
-        return (if (after.isNotBlank()) after else before)
             .replace("करो", " ").replace("कर", " ").trim()
+        val candidate = if (after.isNotBlank()) after else before
+        return candidate
+            .replace("youtube", " ").replace("यूट्यूब", " ")
+            .replace("खोलकर", " ").replace("खोल कर", " ")
+            .replace("उसमें", " ").replace("उस मे", " ")
+            .replace("में", " ").replace("पर", " ")
+            .replace("jarvis", " ").replace("जार्विस", " ")
+            .replace(Regex("\\s+"), " ").trim()
     }
 
     private fun isAppLaunchRequest(command: String): Boolean {
