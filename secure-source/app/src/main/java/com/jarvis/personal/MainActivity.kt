@@ -258,10 +258,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onPause() {
-        if (wakeReceiverRegistered) {
-            try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
-            wakeReceiverRegistered = false
-        }
+        // Keep the command receiver registered while another app is in front.
+        // The foreground wake service keeps the process alive during listening.
         super.onPause()
     }
 
@@ -744,6 +742,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        if (wakeReceiverRegistered) {
+            try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
+            wakeReceiverRegistered = false
+        }
         onlineApiKey = ""
         if (::voice.isInitialized) voice.release()
         if (::tts.isInitialized) {
