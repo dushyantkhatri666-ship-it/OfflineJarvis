@@ -27,6 +27,15 @@ jobs:
           mkdir project
           unzip -q OfflineJarvis-Full.zip -d project
           test -f project/settings.gradle.kts
+      - name: Apply hardened Android source
+        run: |
+          test -f secure-source/app/src/main/AndroidManifest.xml
+          cp -R secure-source/app/src/main/. project/app/src/main/
+          echo "Hardened Android source applied."
+          grep -q 'allowBackup="false"' project/app/src/main/AndroidManifest.xml
+          ! grep -q 'QUERY_ALL_PACKAGES' project/app/src/main/AndroidManifest.xml
+          grep -q 'if (node.isPassword) return' project/app/src/main/java/com/jarvis/personal/JarvisAccessibilityService.kt
+          ! grep -q 'putString("api_key"' project/app/src/main/java/com/jarvis/personal/MainActivity.kt
       - name: Publish source for security review
         uses: actions/upload-artifact@v4
         with:
@@ -48,29 +57,14 @@ jobs:
         run: |
           APK="$(find project/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
           test -n "$APK"
-          {
-            echo "APK file: $APK"
-            ls -lh "$APK"
-            echo
-            echo "=== Android package details ==="
-            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
-            echo
-            echo "=== APK signature verification ==="
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
-            echo
-            echo "=== APK analyzer manifest ==="
-            "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest min-sdk "$APK" || true
-            "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest target-sdk "$APK" || true
-          } | tee apk-diagnostics.txt
+          ls -lh "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest min-sdk "$APK" || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest target-sdk "$APK" || true
       - uses: actions/upload-artifact@v4
         with:
           name: OfflineJarvis-APK
           path: project/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OfflineJarvis-Diagnostics
-          path: apk-diagnostics.txt
           if-no-files-found: error
           retention-days: 7
