@@ -82,7 +82,11 @@ class JarvisAccessibilityService : AccessibilityService() {
                     else match.second + " खोलकर " + request.searchText + " खोजने की कोशिश करूँगा।")
                 if (request.searchText.isNotBlank()) {
                     mainHandler.postDelayed({
-                        performInAppSearch(request.searchText, match.third.activityInfo.packageName)
+                        if (request.appName == "filemanager") {
+                            performFileFolderNavigation(request.searchText)
+                        } else {
+                            performInAppSearch(request.searchText, match.third.activityInfo.packageName)
+                        }
                     }, 1800)
                 }
                 true
@@ -171,27 +175,7 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     private fun parseAppRequest(raw: String): AppRequest? {
         val text = raw.lowercase(Locale.ROOT)
-        val appAliases = listOf(
-            "यूट्यूब म्यूजिक" to "youtubemusic", "youtube music" to "youtubemusic",
-            "यूट्यूब" to "youtube", "youtube" to "youtube",
-            "व्हाट्सएप" to "whatsapp", "वॉट्सऐप" to "whatsapp", "whatsapp" to "whatsapp",
-            "गूगल क्रोम" to "chrome", "क्रोम" to "chrome", "chrome" to "chrome",
-            "प्ले स्टोर" to "playstore", "play store" to "playstore",
-            "कैमरा" to "camera", "camera" to "camera",
-            "गैलरी" to "gallery", "gallery" to "gallery",
-            "सेटिंग्स" to "settings", "सेटिंग" to "settings", "settings" to "settings",
-            "इंस्टाग्राम" to "instagram", "इंस्टा" to "instagram", "instagram" to "instagram",
-            "फेसबुक" to "facebook", "facebook" to "facebook",
-            "टेलीग्राम" to "telegram", "telegram" to "telegram",
-            "जीमेल" to "gmail", "gmail" to "gmail",
-            "स्पॉटिफाई" to "spotify", "spotify" to "spotify",
-            "स्नैपचैट" to "snapchat", "snapchat" to "snapchat",
-            "अमेज़न" to "amazon", "अमेजॉन" to "amazon", "amazon" to "amazon",
-            "फ्लिपकार्ट" to "flipkart", "flipkart" to "flipkart",
-            "फोनपे" to "phonepe", "phone पे" to "phonepe",
-            "पेटीएम" to "paytm", "paytm" to "paytm",
-            "गूगल मैप्स" to "maps", "मैप्स" to "maps", "maps" to "maps"
-        )
+        val appAliases = AppKnowledge.aliases
         val matchedAlias = appAliases.firstOrNull { text.contains(it.first) }
             ?: packageManager.queryIntentActivities(
                 Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
@@ -238,6 +222,9 @@ class JarvisAccessibilityService : AccessibilityService() {
         )
         removable.forEach { word -> searchText = searchText.replace(word, " ") }
         searchText = searchText.replace(Regex("\\s+"), " ").trim()
+        if (app == "filemanager") {
+            AppKnowledge.fileFolderFor(text)?.let { searchText = it }
+        }
         return AppRequest(app, searchText)
     }
 
@@ -273,6 +260,22 @@ class JarvisAccessibilityService : AccessibilityService() {
         } else {
             enterSearchText(query, attempt)
         }
+    }
+
+    private fun performFileFolderNavigation(folder: String, attempt: Int = 0) {
+        if (attempt >= 8) {
+            feedback("यह फ़ोल्डर इस File Manager स्क्रीन पर नहीं मिला।")
+            return
+        }
+        val labels = AppKnowledge.fileFolderLabels(folder)
+        if (labels.any { click(it) }) {
+            feedback(folder + " फ़ोल्डर खोलने की कोशिश की।")
+            return
+        }
+        if (attempt == 0 && labels.none { it.equals("Internal storage", true) }) {
+            click("Internal storage") || click("Phone storage") || click("आंतरिक संग्रहण")
+        }
+        mainHandler.postDelayed({ performFileFolderNavigation(folder, attempt + 1) }, 650)
     }
 
     private fun enterSearchText(query: String, attempt: Int = 0) {
@@ -349,6 +352,10 @@ class JarvisAccessibilityService : AccessibilityService() {
     private fun screenText(): String {
         val root = rootInActiveWindow ?: return ""
         val out = StringBuilder()
+        val currentLabel = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(foregroundPackage, 0)).toString()
+        } catch (_: Exception) { foregroundPackage }
+        out.append(AppKnowledge.screenContext(currentLabel)).append(". ")
         fun walk(node: AccessibilityNodeInfo?) {
             if (node == null || out.length >= MAX_SCREEN_TEXT || node.isPassword) return
             val labels = listOf(
