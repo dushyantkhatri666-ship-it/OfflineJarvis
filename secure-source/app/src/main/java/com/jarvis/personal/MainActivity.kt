@@ -703,8 +703,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun reply(message: String, speak: Boolean = true) {
         append("Jarvis: " + message)
         if (speak) {
-            // Keep speech output on Android's system TTS to avoid loading a second
-            // large native model alongside Vosk on low-memory (2 GB) phones.
+            // Prefer the downloaded offline Hindi voice; use Android TTS as a fallback.
             if (::voice.isInitialized && voice.hasOfflineTts()) {
                 voice.speak(message.take(500))
             } else {
