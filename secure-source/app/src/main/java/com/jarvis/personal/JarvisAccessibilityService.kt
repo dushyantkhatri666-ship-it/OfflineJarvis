@@ -179,7 +179,18 @@ class JarvisAccessibilityService : AccessibilityService() {
             "प्ले स्टोर" to "playstore", "play store" to "playstore",
             "कैमरा" to "camera", "camera" to "camera",
             "गैलरी" to "gallery", "gallery" to "gallery",
-            "सेटिंग्स" to "settings", "सेटिंग" to "settings", "settings" to "settings"
+            "सेटिंग्स" to "settings", "सेटिंग" to "settings", "settings" to "settings",
+            "इंस्टाग्राम" to "instagram", "इंस्टा" to "instagram", "instagram" to "instagram",
+            "फेसबुक" to "facebook", "facebook" to "facebook",
+            "टेलीग्राम" to "telegram", "telegram" to "telegram",
+            "जीमेल" to "gmail", "gmail" to "gmail",
+            "स्पॉटिफाई" to "spotify", "spotify" to "spotify",
+            "स्नैपचैट" to "snapchat", "snapchat" to "snapchat",
+            "अमेज़न" to "amazon", "अमेजॉन" to "amazon", "amazon" to "amazon",
+            "फ्लिपकार्ट" to "flipkart", "flipkart" to "flipkart",
+            "फोनपे" to "phonepe", "phone पे" to "phonepe",
+            "पेटीएम" to "paytm", "paytm" to "paytm",
+            "गूगल मैप्स" to "maps", "मैप्स" to "maps", "maps" to "maps"
         )
         val matchedAlias = appAliases.firstOrNull { text.contains(it.first) }
             ?: packageManager.queryIntentActivities(
