@@ -1,6 +1,8 @@
 package com.jarvis.personal
 
 import android.content.Context
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.AudioAttributes
@@ -28,6 +30,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 class OfflineVoiceEngine(
@@ -42,15 +45,21 @@ class OfflineVoiceEngine(
     private val modelsRoot = File(app.filesDir, "voice-models")
     private val ttsRoot = File(modelsRoot, "hindi-tts")
     private val sttRoot = File(modelsRoot, "hindi-stt")
+    private val aksharRoot = File(modelsRoot, "hinglish-stt")
+    private val aksharModelFile = File(aksharRoot, "akshar-lite-v4.cact")
 
     @Volatile private var voskModel: Model? = null
     @Volatile private var recognizer: Recognizer? = null
     @Volatile private var speechService: SpeechService? = null
     @Volatile private var tts: OfflineTts? = null
     @Volatile private var listening = false
+    @Volatile private var audioRecorder: AudioRecord? = null
+    @Volatile private var stopAksharRequested = false
+    @Volatile private var aksharRecordingThread: Thread? = null
     @Volatile private var phonemizerReady = false
 
-    fun modelsReady(): Boolean = locateTtsFiles() != null && locateVoskModel() != null
+    fun modelsReady(): Boolean = locateTtsFiles() != null &&
+        if (AksharEngine.available) locateAksharModel() != null else locateVoskModel() != null
     fun isListening(): Boolean = listening
 
     fun downloadModels() {
@@ -76,21 +85,37 @@ class OfflineVoiceEngine(
                     if (locateTtsFiles() == null) error("हिंदी TTS मॉडल की फाइलें नहीं मिलीं")
                 }
 
-                status("हिंदी आवाज़ पहचान मॉडल डाउनलोड हो रहा है…")
-                if (locateVoskModel() == null) {
-                    val archive = File(modelsRoot, "vosk-hindi-small.zip")
-                    downloadFile(
-                        "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip",
-                        archive,
-                        "हिंदी सुनने वाला मॉडल"
-                    )
-                    if (sttRoot.exists()) sttRoot.deleteRecursively()
-                    sttRoot.mkdirs()
-                    extractZip(archive, sttRoot)
-                    archive.delete()
-                    if (locateVoskModel() == null) error("हिंदी STT मॉडल की फाइलें नहीं मिलीं")
+                if (AksharEngine.available) {
+                    status("Akshar Hinglish आवाज़ पहचान मॉडल डाउनलोड हो रहा है…")
+                    if (locateAksharModel() == null) {
+                        aksharRoot.mkdirs()
+                        downloadFile(
+                            "https://huggingface.co/byteknotlabs/AksharSTT-Lite-V4/resolve/7f879b2/akshar-lite-v4.cact",
+                            aksharModelFile,
+                            "Akshar Hinglish मॉडल"
+                        )
+                        if (sha256(aksharModelFile) != "9a7bdf9be822d66758a13ad0ec9ef90c6ec47a88a9be1aeb526ba9d3207eff6") {
+                            aksharModelFile.delete()
+                            error("Akshar मॉडल का SHA-256 मेल नहीं खाया")
+                        }
+                    }
+                } else {
+                    status("इस फोन पर ARM64 Akshar engine नहीं मिला; Hindi Vosk fallback डाउनलोड हो रहा है…")
+                    if (locateVoskModel() == null) {
+                        val archive = File(modelsRoot, "vosk-hindi-small.zip")
+                        downloadFile(
+                            "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip",
+                            archive,
+                            "हिंदी सुनने वाला मॉडल"
+                        )
+                        if (sttRoot.exists()) sttRoot.deleteRecursively()
+                        sttRoot.mkdirs()
+                        extractZip(archive, sttRoot)
+                        archive.delete()
+                        if (locateVoskModel() == null) error("हिंदी STT मॉडल की फाइलें नहीं मिलीं")
+                    }
                 }
-                status("दोनों हिंदी मॉडल तैयार हैं। अब बेसिक आवाज़ पहचान और बोलना Offline चलेगा।")
+                status("Offline आवाज़ पहचान और बोलने के मॉडल तैयार हैं।")
             } catch (e: Exception) {
                 status("मॉडल डाउनलोड नहीं हुआ: ${e.message ?: "नेटवर्क/स्टोरेज की समस्या"}")
             } finally {
@@ -104,6 +129,12 @@ class OfflineVoiceEngine(
         worker.execute {
             try {
                 releaseTts()
+                if (AksharEngine.available) {
+                    val modelFile = locateAksharModel() ?: error("पहले Akshar Hinglish मॉडल डाउनलोड करें")
+                    status("Akshar Hinglish engine तैयार हो रहा है…")
+                    AksharEngine.warm(modelFile)
+                    startAksharRecorder(modelFile)
+                } else {
                 val dir = locateVoskModel() ?: error("पहले हिंदी मॉडल डाउनलोड करें")
                 status("हिंदी आवाज़ पहचान शुरू हो रही है…")
                 val model = Model(dir.absolutePath)
@@ -167,7 +198,8 @@ class OfflineVoiceEngine(
                         worker.execute { cleanupRecognizer() }
                     }
                 })
-                status("मैं सुन रहा हूँ… बोलना बंद करें, थोड़ी चुप्पी पर बात अपने आप भेज दूँगा।")
+                status("मैं सुन रहा हूँ… बोलना बंद करें, 2 सेकंड की चुप्पी पर बात अपने आप भेज दूँगा।")
+                }
             } catch (e: Exception) {
                 listening = false
                 cleanupRecognizer()
@@ -177,6 +209,11 @@ class OfflineVoiceEngine(
     }
 
     fun stopListening() {
+        if (audioRecorder != null) {
+            stopAksharRequested = true
+            try { audioRecorder?.stop() } catch (_: Exception) {}
+            return
+        }
         worker.execute {
             try { speechService?.stop() } catch (_: Exception) {}
             cleanupRecognizer()
@@ -246,6 +283,118 @@ class OfflineVoiceEngine(
         }
     }
 
+    private fun startAksharRecorder(modelFile: File) {
+        val sampleRate = 16000
+        val minBuffer = AudioRecord.getMinBufferSize(
+            sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBuffer <= 0) error("फोन का Microphone format उपलब्ध नहीं है")
+        val recorder = AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(minBuffer * 2, 6400)
+        )
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            error("Microphone शुरू नहीं हो पाया")
+        }
+        stopAksharRequested = false
+        audioRecorder = recorder
+        recorder.startRecording()
+        listening = true
+        status("मैं सुन रहा हूँ… बोलना बंद करें, 2 सेकंड की चुप्पी पर कमांड भेज दूँगा।")
+        aksharRecordingThread = Thread({
+            recordAkshar(modelFile, recorder)
+        }, "Jarvis-Akshar-Mic").also { it.start() }
+    }
+
+    private fun recordAkshar(modelFile: File, recorder: AudioRecord) {
+        val frame = ShortArray(1600) // 100 ms at 16 kHz
+        val preRoll = ArrayList<Float>(6400)
+        val captured = ArrayList<Float>(16000 * 8)
+        var speechStarted = false
+        var lastVoiceAt = 0L
+        val sessionStartedAt = System.currentTimeMillis()
+        var transcript = ""
+        var failure: String? = null
+        try {
+            while (listening && !stopAksharRequested) {
+                val count = recorder.read(frame, 0, frame.size)
+                if (count <= 0) {
+                    if (stopAksharRequested) break
+                    if (count == AudioRecord.ERROR_INVALID_OPERATION || count == AudioRecord.ERROR_BAD_VALUE) {
+                        error("Microphone से audio पढ़ना बंद हो गया")
+                    }
+                    continue
+                }
+                val chunk = FloatArray(count)
+                var energy = 0.0
+                for (i in 0 until count) {
+                    val value = frame[i] / 32768.0f
+                    chunk[i] = value
+                    energy += value * value
+                }
+                val rms = kotlin.math.sqrt(energy / count).toFloat()
+                val now = System.currentTimeMillis()
+                if (!speechStarted) {
+                    for (value in chunk) preRoll.add(value)
+                    while (preRoll.size > 6400) preRoll.removeAt(0)
+                    if (rms >= 0.012f) {
+                        speechStarted = true
+                        captured.addAll(preRoll)
+                        preRoll.clear()
+                        lastVoiceAt = now
+                        status("आवाज़ मिली… सुन रहा हूँ।")
+                    }
+                    if (!speechStarted && now - sessionStartedAt >= 12000L) break
+                } else {
+                    for (value in chunk) captured.add(value)
+                    if (rms >= 0.012f) lastVoiceAt = now
+                    if (now - lastVoiceAt >= 2000L) break
+                    if (captured.size >= 16000 * 30) break
+                }
+            }
+            if (captured.isNotEmpty()) {
+                status("Akshar आपकी बात समझ रहा है…")
+                transcript = AksharEngine.transcribe(modelFile, captured.toFloatArray())
+            }
+        } catch (e: Exception) {
+            failure = e.message ?: "आवाज़ पहचान में समस्या"
+        } finally {
+            try { if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop() } catch (_: Exception) {}
+            recorder.release()
+            if (audioRecorder === recorder) audioRecorder = null
+            aksharRecordingThread = null
+            listening = false
+            stopAksharRequested = false
+        }
+        if (failure != null) {
+            status("Akshar आवाज़ पहचान नहीं पाया: $failure")
+        } else if (transcript.isNotBlank()) {
+            main.post { onRecognized(transcript) }
+        } else {
+            status("कुछ साफ़ सुनाई नहीं दिया। दोबारा माइक दबाकर बोलें।")
+        }
+    }
+
+    private fun locateAksharModel(): File? =
+        aksharModelFile.takeIf { it.isFile && it.length() > 1_000_000L }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     private fun createTts(files: Pair<File, File>): OfflineTts {
         val vits = OfflineTtsVitsModelConfig(
             model = files.first.absolutePath,
@@ -276,6 +425,8 @@ class OfflineVoiceEngine(
     }
 
     fun release() {
+        stopAksharRequested = true
+        try { audioRecorder?.stop() } catch (_: Exception) {}
         worker.execute {
             stopRecognizerImmediately()
             releaseTts()
