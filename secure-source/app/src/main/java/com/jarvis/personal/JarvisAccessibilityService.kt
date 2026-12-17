@@ -296,7 +296,20 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             return null
         }
-        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable(root)
+        val learnedIds = UiLearningMemory.learnedEditableIds(this, foregroundPackage)
+        fun findLearnedEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            val id = try { node.viewIdResourceName.orEmpty().substringAfterLast('/') } catch (_: Exception) { "" }
+            if (id in learnedIds && node.isEditable && !node.isPassword) return node
+            for (i in 0 until node.childCount) {
+                val found = findLearnedEditable(node.getChild(i))
+                if (found != null) return found
+            }
+            return null
+        }
+        val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: findLearnedEditable(root)
+            ?: findEditable(root)
         if (field == null) {
             mainHandler.postDelayed({ enterSearchText(query, attempt + 1) }, 500)
             return
