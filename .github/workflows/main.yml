@@ -1,4 +1,4 @@
-name: Build Offline Jarvis APK
+name: Build Offline Jarvis APK # includes current Hinglish search fixes
 on:
   workflow_dispatch:
   push:
