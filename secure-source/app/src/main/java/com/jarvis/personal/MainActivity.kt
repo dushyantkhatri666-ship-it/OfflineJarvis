@@ -292,6 +292,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             command.contains("मेमोरी साफ") || command == "clear memory" -> confirmClearMemory()
             command.contains("सभी ऐप") || command.contains("ऐप की सूची") ||
                 command == "show apps" || command == "list apps" || command == "apps" -> showInstalledApps()
+            isInAppSearchRequest(command) -> {
+                val accepted = JarvisAccessibilityService.executeCommand(query)
+                val searchText = extractRequestedSearch(query)
+                reply(
+                    if (accepted) "ऐप खोल रहा हूँ और उसमें “" + searchText + "” सर्च करने की कोशिश करूँगा।"
+                    else "यह कमांड चलाने के लिए Jarvis की Phone Control Accessibility सेवा चालू होनी चाहिए।"
+                )
+            }
             isAppLaunchRequest(command) -> openRequestedApp(query)
             command.contains("स्क्रीन पढ़") || command.contains("स्क्रीन पर क्या") ||
                 command.contains("क्या दिख") || command.contains("read screen") -> {
@@ -336,6 +344,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun isInAppSearchRequest(command: String): Boolean {
+        val hasSearch = listOf("search", "सर्च", "खोज", "ढूंढ", "ढूँढ").any { command.contains(it) }
+        val hasKnownApp = listOf(
+            "youtube", "यूट्यूब", "whatsapp", "व्हाट्सएप", "chrome", "क्रोम",
+            "play store", "प्ले स्टोर", "camera", "कैमरा", "gallery", "गैलरी",
+            "settings", "सेटिंग"
+        ).any { command.contains(it) }
+        return hasSearch && hasKnownApp
+    }
+
+    private fun extractRequestedSearch(raw: String): String {
+        val lower = raw.lowercase(Locale.ROOT)
+        val markers = listOf("search for", "search", "सर्च", "खोज", "ढूंढो", "ढूँढो")
+        val marker = markers.mapNotNull { token ->
+            val index = lower.indexOf(token)
+            if (index >= 0) index to token else null
+        }.minByOrNull { it.first } ?: return raw
+        val before = lower.substring(0, marker.first)
+        val after = lower.substring(marker.first + marker.second.length)
+        return (if (after.isNotBlank()) after else before)
+            .replace("करो", " ").replace("कर", " ").trim()
     }
 
     private fun isAppLaunchRequest(command: String): Boolean {
