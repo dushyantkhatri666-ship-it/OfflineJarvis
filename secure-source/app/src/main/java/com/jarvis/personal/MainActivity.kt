@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
@@ -292,6 +293,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             command.contains("मेमोरी साफ") || command == "clear memory" -> confirmClearMemory()
             command.contains("सभी ऐप") || command.contains("ऐप की सूची") ||
                 command == "show apps" || command == "list apps" || command == "apps" -> showInstalledApps()
+            isWebSearchRequest(command) -> {
+                val term = extractWebSearchQuery(query)
+                if (term.isBlank()) reply("क्या खोज करना है, वह बताइए।")
+                else try {
+                    val url = "https://www.google.com/search?q=" + Uri.encode(term)
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    reply("इंटरनेट पर खोज खोल रहा हूँ: " + term)
+                } catch (_: Exception) {
+                    reply("वेब ब्राउज़र नहीं खुल पाया।")
+                }
+            }
             isInAppSearchRequest(command) -> {
                 val accepted = JarvisAccessibilityService.executeCommand(query)
                 val searchText = extractRequestedSearch(query)
@@ -344,6 +356,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun isWebSearchRequest(command: String): Boolean {
+        return listOf(
+            "internet par search", "internet me search", "web search",
+            "google par search", "google me search", "गूगल पर सर्च",
+            "गूगल में सर्च", "इंटरनेट पर सर्च", "इंटरनेट में सर्च",
+            "नेट पर खोज", "वेब पर खोज", "internet पर search"
+        ).any { command.contains(it) }
+    }
+
+    private fun extractWebSearchQuery(raw: String): String {
+        var value = raw
+        listOf(
+            "internet par search karo", "internet me search karo", "web search karo",
+            "google par search karo", "google me search karo", "गूगल पर सर्च करो",
+            "गूगल में सर्च करो", "इंटरनेट पर सर्च करो", "इंटरनेट में सर्च करो",
+            "नेट पर खोजो", "वेब पर खोजो", "internet पर search"
+        ).forEach { value = value.replace(it, " ", ignoreCase = true) }
+        return value.replace(Regex("\\\\s+"), " ").trim()
     }
 
     private fun isInAppSearchRequest(command: String): Boolean {
