@@ -20,6 +20,6 @@ mkdir -p "$DEST"
   -Wl,--version-script="$HERE/jni.map" -Wl,-z,max-page-size=16384 \
   -o "$DEST/libwmwhistle.so"
 "$BIN/llvm-strip" --strip-unneeded "$DEST/libwmwhistle.so"
-"$BIN/llvm-readelf" -h "$DEST/libwmwhistle.so" | grep -q 'AArch64'
+"$BIN/llvm-readelf" -h "$DEST/libwmwhistle.so" | grep 'AArch64' >/dev/null
 test "$(stat -c%s "$DEST/libwmwhistle.so")" -gt 100000
 echo "Built Android ARM64 JNI library: $(stat -c%s "$DEST/libwmwhistle.so") bytes"
