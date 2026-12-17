@@ -273,19 +273,36 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             return null
         }
-        val searchLabels = listOf("search", "खोज", "सर्च", "ढूंढ")
-        val searchControl = find(root) { node ->
+        // Prefer the actual editable search field. Never click a generic "search"
+        // control here: YouTube also exposes a separate voice-search microphone.
+        val editField = find(root) { node ->
+            if (!node.isEditable || node.isPassword) return@find false
             val label = (node.text?.toString().orEmpty() + " " +
                 node.contentDescription?.toString().orEmpty() + " " +
-                node.hintText?.toString().orEmpty()).lowercase(Locale.ROOT)
-            val isVoiceControl = listOf("voice", "microphone", "mic", "आवाज़", "आवाज", "माइक")
-                .any { label.contains(it) }
-            node.isClickable && !isVoiceControl && searchLabels.any { label.contains(it) }
+                node.hintText?.toString().orEmpty() + " " +
+                node.viewIdResourceName.orEmpty()).lowercase(Locale.ROOT)
+            label.contains("search") || label.contains("खोज") || label.contains("सर्च") ||
+                label.contains("search_edit_text")
         }
-        if (searchControl != null && searchControl.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-            mainHandler.postDelayed({ enterSearchText(query) }, 700)
+        if (editField != null) {
+            enterSearchText(query)
         } else {
-            enterSearchText(query, attempt)
+            val searchControl = find(root) { node ->
+                val label = (node.text?.toString().orEmpty() + " " +
+                    node.contentDescription?.toString().orEmpty() + " " +
+                    node.hintText?.toString().orEmpty() + " " +
+                    node.viewIdResourceName.orEmpty()).trim().lowercase(Locale.ROOT)
+                val voiceControl = listOf("voice", "microphone", "mic", "आवाज़", "आवाज", "माइक")
+                    .any { label.contains(it) }
+                val exactSearch = label == "search" || label == "खोज" || label == "सर्च" ||
+                    label.endsWith(":id/search") || label.endsWith(":id/menu_search")
+                node.isClickable && !voiceControl && exactSearch
+            }
+            if (searchControl != null && searchControl.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                mainHandler.postDelayed({ enterSearchText(query) }, 700)
+            } else {
+                mainHandler.postDelayed({ performInAppSearch(query, targetPackage, attempt + 1) }, 500)
+            }
         }
     }
 
@@ -406,6 +423,11 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
             return null
         }
+        // First submit through the focused search editor's IME action. This avoids
+        // accidentally tapping YouTube's voice-search microphone icon.
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val editor = focused?.takeIf { it.isEditable && !it.isPassword }
+        if (editor != null && editor.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)) return
         val button = findButton(root)
         if (button != null && button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
         mainHandler.postDelayed({ submitInAppSearch(query, attempt + 1) }, 400)
