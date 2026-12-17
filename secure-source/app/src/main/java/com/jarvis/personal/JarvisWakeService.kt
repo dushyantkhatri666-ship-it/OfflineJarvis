@@ -51,7 +51,7 @@ class JarvisWakeService : Service() {
             val model = OnlineModelConfig(
                 transducer = OnlineTransducerModelConfig(
                     encoder = dir + "/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-                    decoder = dir + "/decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
+                    decoder = dir + "/decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
                     joiner = dir + "/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"),
                 tokens = dir + "/tokens.txt", numThreads = 1, provider = "cpu", modelType = "zipformer2")
             val config = KeywordSpotterConfig(

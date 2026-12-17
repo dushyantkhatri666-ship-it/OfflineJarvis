@@ -253,7 +253,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onPause()
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         val pending = intent?.getStringExtra(JarvisWakeService.EXTRA_COMMAND).orEmpty()

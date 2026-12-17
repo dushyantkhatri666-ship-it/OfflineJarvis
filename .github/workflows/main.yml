@@ -73,7 +73,7 @@ jobs:
           pieces = sp.encode("JARVIS", out_type=str)
           if not pieces:
               raise SystemExit("Could not tokenize Jarvis wake word")
-          (root / "keywords.txt").write_text(" ".join(pieces) + " :2.0 #0.25\\n", encoding="utf-8")
+          (root / "keywords.txt").write_text(" ".join(pieces) + " :2.0 #0.25\n", encoding="utf-8")
           for name in ["encoder-epoch-12-avg-2-chunk-16-left-64.onnx", "decoder-epoch-12-avg-2-chunk-16-left-64.onnx", "joiner-epoch-12-avg-2-chunk-16-left-64.onnx", "bpe.model", "keywords_raw.txt", "README.md"]:
               (root / name).unlink(missing_ok=True)
           import shutil
