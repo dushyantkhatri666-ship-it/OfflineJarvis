@@ -186,6 +186,7 @@ class JarvisAccessibilityService : AccessibilityService() {
                 .map { it.loadLabel(packageManager).toString().trim() }
                 .filter { it.length >= 2 && text.contains(it.lowercase(Locale.ROOT)) }
                 .maxByOrNull { it.length }
+                ?.lowercase(Locale.ROOT)
                 ?.let { it to it }
             ?: return null
         val app = matchedAlias.second
