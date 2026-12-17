@@ -115,9 +115,9 @@ class JarvisAccessibilityService : AccessibilityService() {
                 val target = command.substringAfter(' ').trim()
                 feedback(if (click(target)) target + " पर क्लिक कर दिया।" else target + " स्क्रीन पर नहीं मिला।")
             }
-            lower.startsWith("लिखो ") || lower.startsWith("टाइप ") || lower.startsWith("type ") -> {
-                val value = command.substringAfter(' ').trim()
-                feedback(if (type(value)) "टेक्स्ट भर दिया।" else "टेक्स्ट नहीं भर पाया।")
+            VoiceTextCommand.isCommand(command) -> {
+                val value = VoiceTextCommand.extract(command)
+                feedback(if (value.isNotBlank() && type(value)) "टेक्स्ट भर दिया।" else "टेक्स्ट नहीं भर पाया।")
             }
             lower.contains("नीचे स्क्रॉल") || lower.contains("scroll down") || lower.contains("नीचे जाओ") ->
                 feedback(if (scroll("down")) "नीचे स्क्रॉल किया।" else "स्क्रॉल नहीं हो पाया।")
@@ -489,26 +489,8 @@ class JarvisAccessibilityService : AccessibilityService() {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
-        var success = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        if (!success && Build.VERSION.SDK_INT >= 24) {
-            val bounds = android.graphics.Rect()
-            node.getBoundsInScreen(bounds)
-            if (!bounds.isEmpty) {
-                val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
-                val gesture = GestureDescription.Builder()
-                    .addStroke(GestureDescription.StrokeDescription(path, 0, 70))
-                    .build()
-                if (dispatchGesture(gesture, null, null)) {
-                    mainHandler.postDelayed({
-                        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                        if (focused != null && !focused.isPassword) {
-                            focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-                        }
-                    }, 250)
-                    success = true
-                }
-            }
-        }
+        val focused = node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val success = focused && node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         UiLearningMemory.noteAction(this, foregroundPackage, "type", success)
         return success
     }
