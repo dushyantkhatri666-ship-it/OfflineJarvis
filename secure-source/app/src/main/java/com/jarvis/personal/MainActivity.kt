@@ -512,11 +512,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         removable.sortedByDescending { it.length }.forEach { phrase ->
             value = value.replace(
-                Regex("(?<![\\\\p{L}\\\\p{N}])" + Regex.escape(phrase) + "(?![\\\\p{L}\\\\p{N}])", RegexOption.IGNORE_CASE),
+                Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(phrase) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE),
                 " "
             )
         }
-        return value.replace(Regex("[,;:]+"), " ").replace(Regex("\\\\s+"), " ").trim()
+        return value.replace(Regex("[,;:]+"), " ").replace(Regex("\\s+"), " ").trim()
     }
 
     private fun isWebSearchRequest(command: String): Boolean {
