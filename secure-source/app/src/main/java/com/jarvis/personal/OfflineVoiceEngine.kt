@@ -78,56 +78,80 @@ class OfflineVoiceEngine(
             return
         }
         worker.execute {
+            var sttReady = false
+            var ttsReady = locateTtsFiles() != null
+            var sttError: String? = null
+            var ttsError: String? = null
             try {
-                modelsRoot.mkdirs()
-                status("हिंदी आवाज़ मॉडल डाउनलोड हो रहा है…")
-                if (locateTtsFiles() == null) {
-                    val archive = File(modelsRoot, "hindi-tts-int8.tar.bz2")
-                    downloadFile(
-                        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-pratham-medium-int8.tar.bz2",
-                        archive,
-                        "हिंदी बोलने वाला मॉडल"
-                    )
-                    if (ttsRoot.exists()) ttsRoot.deleteRecursively()
-                    ttsRoot.mkdirs()
-                    extractTarBz2(archive, ttsRoot)
-                    archive.delete()
-                    if (locateTtsFiles() == null) error("हिंदी TTS मॉडल की फाइलें नहीं मिलीं")
+                if (!modelsRoot.exists() && !modelsRoot.mkdirs()) error("फोन में मॉडल रखने की जगह नहीं बन पाई")
+                // Speech recognition is the first priority. A TTS download failure must
+                // never prevent the speech model from being installed.
+                if (AksharEngine.available) {
+                    try {
+                        status("पहले Hinglish पहचान मॉडल डाउनलोड हो रहा है (लगभग 20 MB)…")
+                        aksharRoot.mkdirs()
+                        if (locateAksharModel() == null ||
+                            runCatching { sha256(aksharModelFile) != AKSHAR_LITE_SHA256 }.getOrDefault(true)) {
+                            aksharModelFile.delete()
+                            downloadFile(AKSHAR_LITE_URL, aksharModelFile, "Akshar Hinglish मॉडल")
+                        }
+                        if (sha256(aksharModelFile) != AKSHAR_LITE_SHA256) {
+                            aksharModelFile.delete()
+                            error("Akshar मॉडल की checksum जाँच असफल हुई")
+                        }
+                        sttReady = true
+                        status("Hinglish पहचान मॉडल तैयार। अब हिंदी बोलने वाला मॉडल डाउनलोड कर रहा हूँ…")
+                    } catch (e: Exception) {
+                        sttError = e.message ?: "Akshar मॉडल डाउनलोड नहीं हुआ"
+                        status("Akshar मॉडल नहीं मिला; Hindi fallback आज़मा रहा हूँ…")
+                    }
                 }
 
-                if (AksharEngine.available) {
-                    status("Akshar Hinglish आवाज़ पहचान मॉडल डाउनलोड हो रहा है…")
-                    if (locateAksharModel() == null) {
-                        aksharRoot.mkdirs()
-                        downloadFile(
-                            "https://huggingface.co/byteknotlabs/AksharSTT-Lite-V4/resolve/7f879b2/akshar-lite-v4.cact",
-                            aksharModelFile,
-                            "Akshar Hinglish मॉडल"
-                        )
-                        if (sha256(aksharModelFile) != "9a7bdf9be822d66758a13ad0ec9ef90c6ec47a88a9be1aeb526ba9d3207eff6") {
-                            aksharModelFile.delete()
-                            error("Akshar मॉडल का SHA-256 मेल नहीं खाया")
-                        }
-                    }
-                } else {
-                    status("इस फोन पर ARM64 Akshar engine नहीं मिला; Hindi Vosk fallback डाउनलोड हो रहा है…")
-                    if (locateVoskModel() == null) {
+                // Hindi Vosk is a fallback for devices where the native Akshar runtime
+                // or its model is unavailable. It is not required when Akshar is ready.
+                if (!sttReady && locateVoskModel() == null) {
+                    try {
+                        status("हिंदी पहचान backup मॉडल डाउनलोड हो रहा है…")
                         val archive = File(modelsRoot, "vosk-hindi-small.zip")
-                        downloadFile(
-                            "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip",
-                            archive,
-                            "हिंदी सुनने वाला मॉडल"
-                        )
+                        downloadFile(VOSK_HINDI_URL, archive, "हिंदी पहचान मॉडल")
                         if (sttRoot.exists()) sttRoot.deleteRecursively()
                         sttRoot.mkdirs()
                         extractZip(archive, sttRoot)
                         archive.delete()
-                        if (locateVoskModel() == null) error("हिंदी STT मॉडल की फाइलें नहीं मिलीं")
+                        sttReady = locateVoskModel() != null
+                        if (!sttReady) error("हिंदी मॉडल की फाइलें ZIP में नहीं मिलीं")
+                    } catch (e: Exception) {
+                        sttError = listOfNotNull(sttError, e.message).joinToString("; ")
+                    }
+                } else if (locateVoskModel() != null) {
+                    sttReady = true
+                }
+
+                // TTS is optional. Install it after STT so a large/slow voice archive
+                // cannot block the essential microphone recognition model.
+                if (!ttsReady) {
+                    try {
+                        status("अब हिंदी में जवाब बोलने वाला मॉडल डाउनलोड हो रहा है…")
+                        val archive = File(modelsRoot, "hindi-tts-int8.tar.bz2")
+                        downloadFile(HINDI_TTS_URL, archive, "हिंदी बोलने वाला मॉडल")
+                        if (ttsRoot.exists()) ttsRoot.deleteRecursively()
+                        ttsRoot.mkdirs()
+                        extractTarBz2(archive, ttsRoot)
+                        archive.delete()
+                        ttsReady = locateTtsFiles() != null
+                        if (!ttsReady) error("हिंदी TTS मॉडल की ONNX/token फाइलें नहीं मिलीं")
+                    } catch (e: Exception) {
+                        ttsError = e.message ?: "हिंदी बोलने वाला मॉडल डाउनलोड नहीं हुआ"
                     }
                 }
-                status("Offline आवाज़ पहचान और बोलने के मॉडल तैयार हैं।")
+
+                when {
+                    sttReady && ttsReady -> status("दोनों Offline मॉडल तैयार हैं। अब Jarvis बिना इंटरनेट सुन और बोल सकता है।")
+                    sttReady -> status("आवाज़ पहचान तैयार है। हिंदी Offline आवाज़ अभी तैयार नहीं: ${ttsError ?: "बाद में TTS डाउनलोड करें"}")
+                    else -> status("आवाज़ पहचान मॉडल तैयार नहीं हुआ: ${sttError ?: "इंटरनेट/स्टोरेज जाँचें"}")
+                }
             } catch (e: Exception) {
-                status("मॉडल डाउनलोड नहीं हुआ: ${e.message ?: "नेटवर्क/स्टोरेज की समस्या"}")
+                status("मॉडल सेटअप में समस्या: ${e.message ?: "नेटवर्क/स्टोरेज जाँचें"}")
             } finally {
                 busy.set(false)
             }
@@ -141,7 +165,7 @@ class OfflineVoiceEngine(
             try {
                 // Prefer the downloaded on-device Hindi/Hinglish model when available.
                 // This keeps mixed-language recognition working without internet.
-                if (AksharEngine.available && locateAksharModel() != null) {
+                if ((AksharEngine.available && locateAksharModel() != null) || locateVoskModel() != null) {
                     startOfflineListening()
                     return@post
                 }
@@ -440,6 +464,7 @@ class OfflineVoiceEngine(
         var capturedCount = 0
         var speechStarted = false
         var lastVoiceAt = 0L
+        var noiseFloor = 0.0015f
         val sessionStartedAt = System.currentTimeMillis()
         var transcript = ""
         var failure: String? = null
@@ -468,7 +493,11 @@ class OfflineVoiceEngine(
                         preRollWrite = (preRollWrite + 1) % preRoll.size
                         if (preRollCount < preRoll.size) preRollCount++
                     }
-                    if (rms >= 0.012f) {
+                    if (rms < 0.012f) {
+                        noiseFloor = (noiseFloor * 0.92f + rms * 0.08f).coerceIn(0.0005f, 0.02f)
+                    }
+                    val speechGate = maxOf(0.0035f, noiseFloor * 2.2f)
+                    if (rms >= speechGate) {
                         speechStarted = true
                         val oldest = (preRollWrite - preRollCount + preRoll.size) % preRoll.size
                         for (i in 0 until preRollCount) {
@@ -485,8 +514,9 @@ class OfflineVoiceEngine(
                     for (value in chunk) {
                         if (capturedCount < captured.size) captured[capturedCount++] = value
                     }
-                    if (rms >= 0.012f) lastVoiceAt = now
-                    if (now - lastVoiceAt >= 2000L) break
+                    val continuationGate = maxOf(0.0030f, noiseFloor * 1.8f)
+                    if (rms >= continuationGate) lastVoiceAt = now
+                    if (now - lastVoiceAt >= 2200L) break
                     if (capturedCount >= captured.size) break
                 }
             }
