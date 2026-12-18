@@ -345,6 +345,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val query = learningStore.correctedCommand(heard) ?: heard
         if (query != heard) append("सीखा हुआ सुधार लागू किया: " + query)
         append("तुम: " + heard)
+        // Save only clearly stated personal facts (name/preferences). Recent chat history
+        // is persisted separately; passwords, OTPs and payment credentials are not captured.
+        val automaticFact = extractPersonalFact(heard)
+        if (automaticFact != null) {
+            saveMemoryFact(automaticFact)
+            reply("मैंने यह बात अपनी लोकल मेमोरी में याद रख ली: " + automaticFact)
+            return
+        }
         val command = query.lowercase(Locale.ROOT).trim()
 
         when {
@@ -358,9 +366,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else -> ""
                 }
                 if (fact.isNotBlank()) {
-                    val memories = prefs.getStringSet("memories", emptySet())?.toMutableSet() ?: mutableSetOf()
-                    memories.add(fact.take(240))
-                    prefs.edit().putStringSet("memories", memories).apply()
+                    saveMemoryFact(fact)
                     reply("ठीक है, यह बात फोन की लोकल मेमोरी में सेव कर ली।")
                 } else reply("क्या याद रखना है, वह भी बताइए।")
             }
@@ -788,10 +794,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }.setNegativeButton("रद्द", null).show()
             }.setNegativeButton("बंद", null).show()
     }
+    private fun saveMemoryFact(fact: String) {
+        val value = fact.trim().take(240)
+        if (value.isBlank()) return
+        val memories = prefs.getStringSet("memories", emptySet())?.toMutableSet() ?: mutableSetOf()
+        memories.add(value)
+        while (memories.size > 60) memories.remove(memories.first())
+        prefs.edit().putStringSet("memories", memories.toSet()).apply()
+    }
+
+    private fun extractPersonalFact(raw: String): String? {
+        val value = raw.trim()
+        val patterns = listOf(
+            Regex("^(?:मेरा नाम|my name is)\\s+(.+)$", RegexOption.IGNORE_CASE) to "नाम",
+            Regex("^मुझे\\s+(.+?)\\s+(?:पसंद है|अच्छा लगता है)$") to "पसंद",
+            Regex("^(?:i like|i love)\\s+(.+)$", RegexOption.IGNORE_CASE) to "पसंद",
+            Regex("^(?:मेरा पसंदीदा|मेरी पसंदीदा)\\s+(.+)$") to "पसंदीदा"
+        )
+        for ((pattern, label) in patterns) {
+            val match = pattern.matchEntire(value) ?: continue
+            val detail = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (detail.isNotBlank() && !detail.contains(Regex("\\b(?:password|passcode|otp|pin)\\b", RegexOption.IGNORE_CASE))) {
+                return "$label: " + detail.take(180)
+            }
+        }
+        return null
+    }
+
     private fun showMemory() {
-        val memories = prefs.getStringSet("memories", emptySet())?.toList().orEmpty()
-        val body = if (memories.isEmpty()) "अभी कोई सेव की हुई बात नहीं है।\nकहें: 'याद रखो मेरा पसंदीदा रंग नीला है'।"
-        else memories.joinToString("\n") { "• " + it }
+        val memories = prefs.getStringSet("memories", emptySet())?.toList().orEmpty().sorted()
+        val body = if (memories.isEmpty()) "अभी कोई सेव की हुई बात नहीं है।\\nकहें: 'याद रखो मेरा पसंदीदा रंग नीला है' या 'मुझे क्रिकेट पसंद है'।"
+        else memories.joinToString("\\n") { "• " + it } +
+            "\\n\\nहाल की बातचीत भी फोन में सेव रहती है।"
         AlertDialog.Builder(this).setTitle("Jarvis की लोकल मेमोरी")
             .setMessage(body).setPositiveButton("ठीक है", null)
             .setNeutralButton("मेमोरी साफ करें") { _, _ -> confirmClearMemory() }.show()
