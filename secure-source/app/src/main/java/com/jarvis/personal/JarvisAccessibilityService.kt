@@ -222,6 +222,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             matchedAlias.first.lowercase(Locale.ROOT), app.lowercase(Locale.ROOT),
             "youtube", "यूट्यूब", "खोलकर", "खोल कर", "खोलो", "खोल दो", "खोलना",
             "kholo", "khol", "open", "launch", "start", "aur", "and", "usme", "us mein",
+            "me", "mein", "mein jaakar", "jaakar", "ja ke", "par", "में जाकर", "जाकर",
             "उसमें", "उस मे", "उस पर", "इसमें", "इस मे", "में", "पर", "ऐप", "app",
             "please", "jarvis", "जार्विस"
         ).distinct()
@@ -403,51 +404,66 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     private fun submitInAppSearch(query: String, attempt: Int = 0) {
-        if (attempt >= 8) return
-        val root = rootInActiveWindow ?: run {
-            mainHandler.postDelayed({ submitInAppSearch(query, attempt + 1) }, 400)
+        if (attempt >= 8) {
+            feedback("सर्च टेक्स्ट भर दिया है, लेकिन कीबोर्ड का Search बटन नहीं मिला।")
             return
         }
-        fun findButton(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-            if (node == null) return null
-            val label = (node.text?.toString().orEmpty() + " " +
-                node.contentDescription?.toString().orEmpty() + " " +
-                node.hintText?.toString().orEmpty()).lowercase(Locale.ROOT)
-            val isVoiceControl = listOf("voice", "microphone", "mic", "आवाज़", "आवाज", "माइक")
-                .any { label.contains(it) }
-            if (node.isClickable && !isVoiceControl &&
-                listOf("search", "खोजें", "सर्च").any { label.contains(it) }) return node
-            for (i in 0 until node.childCount) {
-                val found = findButton(node.getChild(i))
-                if (found != null) return found
-            }
-            return null
-        }
-        // Include resource IDs in the label so voice-search controls can be rejected.
-        fun findSafeSearchButton(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-            if (node == null) return null
-            val label = (node.text?.toString().orEmpty() + " " +
-                node.contentDescription?.toString().orEmpty() + " " +
-                node.hintText?.toString().orEmpty() + " " +
-                node.viewIdResourceName.orEmpty()).lowercase(Locale.ROOT)
-            val isVoiceControl = listOf("voice", "microphone", "mic", "voice_search",
-                "search_with_voice", "आवाज़", "आवाज", "माइक").any { label.contains(it) }
-            val isKnownTextSearch = label.contains("search_button") ||
-                label.contains("search_submit") || label.trim() == "search" ||
-                label.trim() == "खोज" || label.trim() == "सर्च"
-            if (node.isClickable && !node.isEditable && !isVoiceControl && isKnownTextSearch) return node
-            for (i in 0 until node.childCount) {
-                val found = findSafeSearchButton(node.getChild(i))
-                if (found != null) return found
-            }
-            return null
-        }
-        val safeButton = findSafeSearchButton(root)
-        if (safeButton != null && safeButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
-        // If no positively identified text-search button exists, do not guess or
-        // risk pressing the microphone. Leave the text in the field for manual submit.
-        feedback("सर्च टेक्स्ट भर दिया है। Search बटन स्पष्ट नहीं मिला, इसलिए माइक नहीं दबाया।")
 
+        fun findAction(root: AccessibilityNodeInfo?, keyboardOnly: Boolean): AccessibilityNodeInfo? {
+            if (root == null) return null
+            fun walk(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+                if (node == null || node.isPassword) return null
+                val label = (node.text?.toString().orEmpty() + " " +
+                    node.contentDescription?.toString().orEmpty() + " " +
+                    node.hintText?.toString().orEmpty() + " " +
+                    node.viewIdResourceName.orEmpty()).trim().lowercase(Locale.ROOT)
+                val voiceControl = listOf(
+                    "voice", "microphone", "mic", "voice_search", "search_with_voice",
+                    "आवाज़", "आवाज", "माइक"
+                ).any { label.contains(it) }
+                val exactAction = label == "search" || label == "go" || label == "enter" ||
+                    label == "खोज" || label == "खोजें" || label == "सर्च" ||
+                    label.endsWith(":id/ime_action_search") ||
+                    label.endsWith(":id/keyboard_search")
+                val knownAppSearch = !keyboardOnly && (
+                    label.contains("search_button") || label.contains("search_submit") ||
+                        label.endsWith(":id/search") || label.endsWith(":id/menu_search")
+                    )
+                if (node.isClickable && !node.isEditable && !voiceControl &&
+                    (exactAction || knownAppSearch)) return node
+                for (i in 0 until node.childCount) {
+                    val found = walk(node.getChild(i))
+                    if (found != null) return found
+                }
+                return null
+            }
+            return walk(root)
+        }
+
+        // First target the keyboard's own Search/Go action. This is the same
+        // action as pressing Enter and avoids confusing YouTube's mic icon
+        // with its text-search control.
+        val imeWindow = try {
+            windows.firstOrNull { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        } catch (_: Exception) { null }
+        val imeRoot = try { imeWindow?.root } catch (_: Exception) { null }
+        val imeAction = findAction(imeRoot, keyboardOnly = true)
+        if (imeAction != null && imeAction.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            feedback("सर्च शुरू कर दिया।")
+            return
+        }
+
+        // Some apps expose a separate, explicitly named text-search submit
+        // button in their own window. Never click an unidentified button.
+        val appAction = findAction(rootInActiveWindow, keyboardOnly = false)
+        if (appAction != null && appAction.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            feedback("सर्च शुरू कर दिया।")
+            return
+        }
+
+        // The IME can appear a little later after ACTION_SET_TEXT. Recheck it
+        // instead of reporting failure immediately.
+        mainHandler.postDelayed({ submitInAppSearch(query, attempt + 1) }, 350)
     }
 
     override fun onInterrupt() {}
