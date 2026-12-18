@@ -154,7 +154,7 @@ class JarvisWakeService : Service() {
                 if (commandInProgress || commandRecognizer != null) { Thread.sleep(200); continue }
                 val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 if (min <= 0) error("माइक्रोफोन उपलब्ध नहीं")
-                val audio = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                val audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, maxOf(min * 2, 4096))
                 recorder = audio
                 val stream = spotter!!.createStream()
@@ -222,7 +222,7 @@ class JarvisWakeService : Service() {
                 )
                 if (minBuffer <= 0) error("माइक्रोफोन उपलब्ध नहीं")
                 val input = AudioRecord(
-                    MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer * 2, 6400)
                 )
                 audio = input
