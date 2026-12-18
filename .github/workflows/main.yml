@@ -2,7 +2,7 @@ name: Build Offline Jarvis APK # mic-safe YouTube search
 on:
   workflow_dispatch:
   push:
-    branches: [main, jarvis-learning-foundation]
+    branches: [main, jarvis-learning-foundation, jarvis-offline-wake-memory]
     paths:
       - 'secure-source/**'
       - 'OfflineJarvis-Full.zip'
@@ -97,6 +97,18 @@ jobs:
           print("Jarvis wake word tokens:", pieces)
           PY
           du -sh "$MODEL_DIR"
+      - name: Bundle verified offline Hinglish command model
+        run: |
+          set -euo pipefail
+          ASSET_DIR="project/app/src/main/assets"
+          mkdir -p "$ASSET_DIR"
+          MODEL="$ASSET_DIR/akshar-lite-v4.cact"
+          curl -fL --retry 5 --retry-delay 3 \\
+            -o "$MODEL" \\
+            https://huggingface.co/byteknotlabs/AksharSTT-Lite-V4/resolve/7f879b2/akshar-lite-v4.cact
+          echo "9a7bdf9be822d66758a13ad0ec9ef90c6ec47a88a9be1aeb526ba9d3207eff6  $MODEL" | sha256sum -c -
+          test "$(stat -c%s "$MODEL")" -gt 1000000
+          echo "Bundled AksharSTT model; first-run phone download is no longer required."
       - name: Publish source for security review
         uses: actions/upload-artifact@v4
         with:
