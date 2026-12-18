@@ -175,7 +175,14 @@ class OfflineVoiceEngine(
                                     startOfflineListening()
                                 }
                                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                                SpeechRecognizer.ERROR_NO_MATCH -> status("आवाज़ साफ़ नहीं मिली। दोबारा माइक दबाकर बोलें।")
+                                SpeechRecognizer.ERROR_NO_MATCH -> {
+                                    if ((AksharEngine.available && locateAksharModel() != null) || locateVoskModel() != null) {
+                                        status("फोन ने आवाज़ साफ़ नहीं पहचानी; Offline मॉडल से फिर कोशिश कर रहा हूँ…")
+                                        startOfflineListening()
+                                    } else {
+                                        status("आवाज़ साफ़ नहीं मिली। फोन के पास से थोड़ा साफ़ बोलें और दोबारा कोशिश करें।")
+                                    }
+                                }
                                 else -> status("Voice सेवा में समस्या ($error)। दोबारा कोशिश करें।")
                             }
                         }
@@ -186,7 +193,10 @@ class OfflineVoiceEngine(
                             listening = false
                             destroySystemRecognizer()
                             if (words.isNotBlank()) main.post { onRecognized(words) }
-                            else status("आवाज़ साफ़ नहीं मिली। दोबारा माइक दबाकर बोलें।")
+                            else if ((AksharEngine.available && locateAksharModel() != null) || locateVoskModel() != null) {
+                                status("खाली परिणाम मिला; Offline मॉडल से दोबारा पहचान रहा हूँ…")
+                                startOfflineListening()
+                            } else status("आवाज़ साफ़ नहीं मिली। फोन के पास से साफ़ बोलकर दोबारा कोशिश करें।")
                         }
                         override fun onPartialResults(partialResults: Bundle?) {
                             val words = partialResults
