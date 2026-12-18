@@ -616,7 +616,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         AlertDialog.Builder(this)
             .setTitle("Jarvis ने गलत सुना?")
-            .setMessage("Jarvis ने यह सुना:\\n$heard\\n\\nइसे सही करके सिखाओ। अगली बार यही वाक्य मिलने पर सुधार लागू होगा।")
+            .setMessage("Jarvis ने यह सुना:\n$heard\n\nइसे सही करके सिखाओ। अगली बार यही वाक्य मिलने पर सुधार लागू होगा।")
             .setView(corrected)
             .setPositiveButton("सुधार सहेजें") { _, _ ->
                 val value = corrected.text.toString().trim()
@@ -634,7 +634,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showLearnedCorrections() {
         val items = learningStore.recentCorrections(50)
         val message = if (items.isEmpty()) "अभी कोई सुधार सेव नहीं है।"
-        else items.joinToString("\\n\\n") { "सुना: ${it.heardText}\\nसही: ${it.correctedText}" }
+        else items.joinToString("\n\n") { "सुना: ${it.heardText}\nसही: ${it.correctedText}" }
         AlertDialog.Builder(this)
             .setTitle("Jarvis के सीखे हुए सुधार")
             .setMessage(message)
