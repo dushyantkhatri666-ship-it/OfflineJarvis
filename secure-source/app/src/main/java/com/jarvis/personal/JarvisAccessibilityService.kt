@@ -55,6 +55,23 @@ class JarvisAccessibilityService : AccessibilityService() {
 
         val request = parseAppRequest(command)
         if (request != null) {
+            val asksYouTubeSearch = request.appName == "youtube" &&
+                listOf("search", "सर्च", "खोज", "ढूंढ", "ढूँढ", "तलाश").any { lower.contains(it) }
+            if (asksYouTubeSearch) {
+                if (request.searchText.isBlank()) {
+                    feedback("YouTube पर क्या खोजूँ? वीडियो या चैनल का नाम बताइए।")
+                    return true
+                }
+                return try {
+                    val url = "https://www.youtube.com/results?search_query=" + Uri.encode(request.searchText)
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    feedback("YouTube पर खोज रहा हूँ: " + request.searchText)
+                    true
+                } catch (_: Exception) {
+                    feedback("YouTube Search नहीं खुल पाया।")
+                    false
+                }
+            }
             val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val apps = packageManager.queryIntentActivities(launcher, 0).distinctBy { it.activityInfo.packageName }
             fun norm(s: String) = s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
