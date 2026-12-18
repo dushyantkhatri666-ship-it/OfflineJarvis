@@ -550,8 +550,35 @@ class OfflineVoiceEngine(
         }
     }
 
-    private fun locateAksharModel(): File? =
-        aksharModelFile.takeIf { it.isFile && it.length() > 1_000_000L }
+    /**
+     * Prefer the model bundled inside the APK. The first launch copies it to private
+     * app storage because the native Akshar engine consumes a filesystem path.
+     */
+    private fun locateAksharModel(): File? {
+        if (aksharModelFile.isFile && aksharModelFile.length() > 1_000_000L &&
+            runCatching { sha256(aksharModelFile) == AKSHAR_LITE_SHA256 }.getOrDefault(false)) {
+            return aksharModelFile
+        }
+        return try {
+            aksharRoot.mkdirs()
+            val temporary = File(aksharRoot, "akshar-lite-v4.cact.part")
+            temporary.delete()
+            app.assets.open("akshar-lite-v4.cact").use { input ->
+                FileOutputStream(temporary).use { output -> input.copyTo(output) }
+            }
+            if (temporary.length() <= 1_000_000L || sha256(temporary) != AKSHAR_LITE_SHA256) {
+                temporary.delete()
+                return null
+            }
+            if (!temporary.renameTo(aksharModelFile)) {
+                temporary.copyTo(aksharModelFile, overwrite = true)
+                temporary.delete()
+            }
+            aksharModelFile.takeIf { it.isFile && it.length() > 1_000_000L }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
