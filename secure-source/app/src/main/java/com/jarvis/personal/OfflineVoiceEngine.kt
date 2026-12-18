@@ -207,7 +207,7 @@ class OfflineVoiceEngine(
                                 }
                                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
                                 SpeechRecognizer.ERROR_NO_MATCH -> {
-                                    if ((AksharEngine.available && locateAksharModel() != null) || locateVoskModel() != null) {
+                                    if (AksharEngine.available || locateVoskModel() != null) {
                                         status("फोन ने आवाज़ साफ़ नहीं पहचानी; Offline मॉडल से फिर कोशिश कर रहा हूँ…")
                                         startOfflineListening()
                                     } else {
@@ -224,7 +224,7 @@ class OfflineVoiceEngine(
                             listening = false
                             destroySystemRecognizer()
                             if (words.isNotBlank()) main.post { onRecognized(words) }
-                            else if ((AksharEngine.available && locateAksharModel() != null) || locateVoskModel() != null) {
+                            else if (AksharEngine.available || locateVoskModel() != null) {
                                 status("खाली परिणाम मिला; Offline मॉडल से दोबारा पहचान रहा हूँ…")
                                 startOfflineListening()
                             } else status("आवाज़ साफ़ नहीं मिली। फोन के पास से साफ़ बोलकर दोबारा कोशिश करें।")
