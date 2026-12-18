@@ -203,8 +203,74 @@ class JarvisWakeService : Service() {
             main.postDelayed({ startOfflineCommandCapture(modelFile) }, 350L)
             return
         }
-        updateNotification("Offline आदेश मॉडल नहीं मिला। ऐप खोलकर Voice Model डाउनलोड करें।")
-        commandInProgress = false
+        // The bundled offline Akshar engine is preferred. If this device cannot load
+        // that native ABI, fall back to Android's installed recognizer instead of
+        // leaving Wake Word permanently unusable. This fallback may need internet.
+        startSystemCommandCapture()
+    }
+
+    private fun startSystemCommandCapture() {
+        if (!running || commandRecognizer != null) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            updateNotification("Wake Word सुन लिया, लेकिन फोन में Speech Recognition सेवा नहीं है।")
+            commandInProgress = false
+            return
+        }
+        try {
+            val selectedLanguage = getSharedPreferences("jarvis_settings", Context.MODE_PRIVATE)
+                .getString("voice_language", "hi") ?: "hi"
+            val recognizer = if (Build.VERSION.SDK_INT >= 31 &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                updateNotification("Jarvis जाग गया — अब आदेश बोलें (फोन का Offline Speech Engine)।")
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                updateNotification("Jarvis जाग गया — आदेश बोलें (फोन की Speech सेवा; इंटरनेट लग सकता है)।")
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
+            commandRecognizer = recognizer
+            commandInProgress = true
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() { updateNotification("आवाज़ सुन रहा हूँ…") }
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { updateNotification("आदेश पहचान रहा हूँ…") }
+                override fun onError(error: Int) {
+                    releaseCommandRecognizer()
+                    updateNotification("आदेश पहचान नहीं पाया ($error)। फिर 'Jarvis' बोलें।")
+                }
+                override fun onResults(results: Bundle?) {
+                    val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    releaseCommandRecognizer()
+                    if (transcript.isNotBlank()) {
+                        sendBroadcast(Intent(ACTION_COMMAND).setPackage(packageName)
+                            .putExtra(EXTRA_COMMAND, transcript))
+                        showCommandNotification(transcript)
+                    } else {
+                        updateNotification("आदेश साफ़ नहीं मिला। फिर 'Jarvis' बोलकर कोशिश करें।")
+                    }
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull().orEmpty()
+                    if (partial.isNotBlank()) updateNotification("सुना: " + partial.take(90))
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val language = if (selectedLanguage == "en") "en-IN" else "hi-IN"
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            recognizer.startListening(request)
+        } catch (e: Exception) {
+            releaseCommandRecognizer()
+            updateNotification("फोन की Speech सेवा शुरू नहीं हुई: " + (e.message ?: "अज्ञात त्रुटि"))
+        }
     }
 
     private fun startOfflineCommandCapture(modelFile: java.io.File) {
