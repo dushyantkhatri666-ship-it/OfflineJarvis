@@ -2,8 +2,10 @@ name: Build Offline Jarvis APK # mic-safe YouTube search
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, jarvis-learning-foundation]
     paths:
+      - 'secure-source/**'
+      - 'OfflineJarvis-Full.zip'
       - '.github/workflows/main.yml'
 permissions:
   contents: read
