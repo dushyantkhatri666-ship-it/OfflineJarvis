@@ -139,7 +139,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "Online AI सेटिंग"
             setOnClickListener { configureOnline() }
         }
-        val aiBrainButton = Button(this).apply {
+        val aiBrainButton = Button(this)
+        aiBrainButton.apply {
             text = if (LocalAiBrain.isDownloaded(this@MainActivity)) "🧠 Local AI Brain तैयार है" else "🧠 Local AI Brain डाउनलोड करें (338 MB)"
             setOnClickListener {
                 if (LocalAiBrain.isDownloaded(this@MainActivity)) {
