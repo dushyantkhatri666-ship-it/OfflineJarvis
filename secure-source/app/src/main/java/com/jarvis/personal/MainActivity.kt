@@ -347,7 +347,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         append("तुम: " + heard)
         // Save only clearly stated personal facts (name/preferences). Recent chat history
         // is persisted separately; passwords, OTPs and payment credentials are not captured.
-        val automaticFact = extractPersonalFact(heard)
+        val automaticFact = extractPersonalFact(query)
         if (automaticFact != null) {
             saveMemoryFact(automaticFact)
             reply("मैंने यह बात अपनी लोकल मेमोरी में याद रख ली: " + automaticFact)
@@ -467,8 +467,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun askLocalAi(question: String) {
-        val memories = prefs.getStringSet("memories", emptySet())?.toList()?.take(20)?.joinToString("\n").orEmpty()
-        val context = history.dropLast(1).takeLast(8).joinToString("\n").take(1800)
+        val memories = prefs.getStringSet("memories", emptySet())?.toList()?.take(60)?.joinToString("\n").orEmpty()
+        val context = history.dropLast(1).takeLast(16).joinToString("\n").take(3000)
         val prompt = buildString {
             append("तुम Jarvis हो, उपयोगकर्ता के निजी फोन पर चलने वाले सहायक। हमेशा सरल हिंदी या Hinglish में जवाब दो, जब तक उपयोगकर्ता English न माँगे। जवाब छोटे, स्पष्ट और उपयोगी रखो। जो जानकारी निश्चित न हो उसे सच बताकर अनुमान मत लगाओ। फोन पर कोई कार्रवाई करने का दावा मत करो जब तक ऐप ने वास्तव में कार्रवाई न की हो।\n")
             if (memories.isNotBlank()) append("\nउपयोगकर्ता की सेव की हुई यादें:\n").append(memories)
@@ -954,12 +954,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun loadHistory() {
         val saved = prefs.getString("chat_history", "").orEmpty()
-        if (saved.isNotBlank()) history.addAll(saved.split("\n").takeLast(40))
+        if (saved.isNotBlank()) history.addAll(saved.split("\n").takeLast(80))
     }
 
     private fun append(message: String) {
         history.add(message.take(1200))
-        while (history.size > 40) history.removeAt(0)
+        while (history.size > 80) history.removeAt(0)
         prefs.edit().putString("chat_history", history.joinToString("\n")).apply()
         log.append("\n\n" + message)
     }
