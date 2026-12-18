@@ -635,7 +635,7 @@ class OfflineVoiceEngine(
 
     companion object {
         private const val AKSHAR_LITE_URL = "https://huggingface.co/byteknotlabs/AksharSTT-Lite-V4/resolve/7f879b2/akshar-lite-v4.cact"
-        private const val AKSHAR_LITE_SHA256 = "09a7bdf9be822d66758a13ad0ec9ef90c6ec47a88a9be1aeb526ba9d3207eff6"
+        private const val AKSHAR_LITE_SHA256 = "9a7bdf9be822d66758a13ad0ec9ef90c6ec47a88a9be1aeb526ba9d3207eff6b"
         private const val VOSK_HINDI_URL = "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip"
         private const val HINDI_TTS_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-pratham-medium-int8.tar.bz2"
     }
