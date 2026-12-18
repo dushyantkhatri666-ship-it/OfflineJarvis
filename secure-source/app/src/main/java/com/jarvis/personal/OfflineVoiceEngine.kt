@@ -622,8 +622,8 @@ class OfflineVoiceEngine(
 
     private fun downloadFile(url: String, destination: File, label: String) {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20000
-            readTimeout = 90000
+            connectTimeout = 30000
+            readTimeout = 180000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "OfflineJarvis-Android")
         }
@@ -638,6 +638,7 @@ class OfflineVoiceEngine(
                     val buffer = ByteArray(64 * 1024)
                     var done = 0L
                     var lastPercent = -1
+                    var lastReportedMb = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count == -1) break
@@ -648,6 +649,12 @@ class OfflineVoiceEngine(
                             if (percent != lastPercent && percent % 5 == 0) {
                                 lastPercent = percent
                                 status("$label डाउनलोड: $percent%")
+                            }
+                        } else {
+                            val downloadedMb = done / (1024L * 1024L)
+                            if (downloadedMb > lastReportedMb) {
+                                lastReportedMb = downloadedMb
+                                status("$label डाउनलोड: $downloadedMb MB")
                             }
                         }
                     }
