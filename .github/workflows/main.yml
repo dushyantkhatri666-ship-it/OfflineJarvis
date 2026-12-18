@@ -55,7 +55,7 @@ jobs:
           grep -q 'RECORD_AUDIO' project/app/src/main/AndroidManifest.xml
           grep -q 'OfflineVoiceEngine' project/app/src/main/java/com/jarvis/personal/MainActivity.kt
           test -f project/app/src/main/jniLibs/arm64-v8a/libwmwhistle.so
-          grep -q 'vits-piper-hi_IN-pratham-medium-int8' project/app/src/main/java/com/jarvis/personal/OfflineVoiceEngine.kt
+          grep -q 'HINDI_TTS_URL' project/app/src/main/java/com/jarvis/personal/OfflineVoiceEngine.kt
           grep -q 'allowBackup="false"' project/app/src/main/AndroidManifest.xml
           ! grep -q 'QUERY_ALL_PACKAGES' project/app/src/main/AndroidManifest.xml
           grep -q 'node.isPassword' project/app/src/main/java/com/jarvis/personal/JarvisAccessibilityService.kt
