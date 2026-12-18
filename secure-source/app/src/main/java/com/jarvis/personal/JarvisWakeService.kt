@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -37,6 +38,7 @@ class JarvisWakeService : Service() {
     // Keep wake-word capture and command recognition from opening the mic together.
     @Volatile private var commandInProgress = false
     private var recorder: AudioRecord? = null
+    private var cpuWakeLock: PowerManager.WakeLock? = null
     private var spotter: KeywordSpotter? = null
     private var commandRecognizer: SpeechRecognizer? = null
     private var feedbackTts: TextToSpeech? = null
@@ -116,7 +118,20 @@ class JarvisWakeService : Service() {
             val notification = buildNotification("स्थानीय Wake Word पहचान चालू है")
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             else startForeground(NOTIFICATION_ID, notification)
-        } catch (_: Exception) { stopSelf(); return START_NOT_STICKY }
+            // Keep the CPU awake while the screen is off so the local keyword spotter
+            // can continue reading microphone frames. This is released in onDestroy.
+            if (cpuWakeLock?.isHeld != true) {
+                val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+                cpuWakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:JarvisWakeWord").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        } catch (e: Exception) {
+            updateNotification("Wake Word सेवा शुरू नहीं हो सकी: " + (e.message ?: "Android अनुमति जाँचें"))
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (!running) { running = true; thread(name = "JarvisWakeWord") { runSpotter() } }
         return START_STICKY
     }
@@ -345,6 +360,8 @@ class JarvisWakeService : Service() {
         try { recorder?.stop() } catch (_: Exception) {}
         try { recorder?.release() } catch (_: Exception) {}
         recorder = null
+        try { cpuWakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
+        cpuWakeLock = null
         main.post { releaseCommandRecognizer() }
         try { spotter?.release() } catch (_: Exception) {}
         spotter = null; isRunning = false
