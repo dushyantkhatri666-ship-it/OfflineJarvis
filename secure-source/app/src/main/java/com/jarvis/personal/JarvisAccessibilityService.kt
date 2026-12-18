@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 class JarvisAccessibilityService : AccessibilityService() {
     private var foregroundPackage: String = ""
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val learningStore by lazy { JarvisLearningStore(this) }
     private val wakeCommandReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val command = intent?.getStringExtra(JarvisWakeService.EXTRA_COMMAND).orEmpty()
@@ -32,8 +33,10 @@ class JarvisAccessibilityService : AccessibilityService() {
     private data class AppRequest(val appName: String, val searchText: String)
 
     private fun executeVoiceCommand(raw: String): Boolean {
-        val command = raw.trim()
-        if (command.isBlank()) return false
+        val heard = raw.trim()
+        if (heard.isBlank()) return false
+        // Apply only explicit corrections taught by the user; never guess a rewrite.
+        val command = learningStore.correctedCommand(heard) ?: heard
         val lower = command.lowercase(Locale.ROOT)
 
         if (isWebSearchRequest(lower)) {
