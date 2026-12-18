@@ -435,7 +435,7 @@ class OfflineVoiceEngine(
         )
         if (minBuffer <= 0) error("फोन का Microphone format उपलब्ध नहीं है")
         val recorder = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
             sampleRate,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
