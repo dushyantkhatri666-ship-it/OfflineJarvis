@@ -223,6 +223,9 @@ class JarvisWakeService : Service() {
                 var capturedCount = 0
                 var speechStarted = false
                 var lastVoiceAt = 0L
+                // Learn the room's quiet background level before deciding that speech began.
+                // A fixed 0.009 RMS gate can miss a soft voice on a phone held farther away.
+                var noiseFloor = 0.0015f
                 val startedAt = System.currentTimeMillis()
 
                 while (running && System.currentTimeMillis() - startedAt < 12000L) {
@@ -248,7 +251,11 @@ class JarvisWakeService : Service() {
                             preWrite = (preWrite + 1) % preRoll.size
                             if (preCount < preRoll.size) preCount++
                         }
-                        if (rms >= 0.009f) {
+                        if (rms < 0.012f) {
+                            noiseFloor = (noiseFloor * 0.92f + rms * 0.08f).coerceIn(0.0005f, 0.02f)
+                        }
+                        val speechGate = maxOf(0.0035f, noiseFloor * 2.2f)
+                        if (rms >= speechGate) {
                             speechStarted = true
                             val oldest = (preWrite - preCount + preRoll.size) % preRoll.size
                             for (i in 0 until preCount) {
@@ -261,7 +268,8 @@ class JarvisWakeService : Service() {
                         for (sample in chunk) {
                             if (capturedCount < captured.size) captured[capturedCount++] = sample
                         }
-                        if (rms >= 0.009f) lastVoiceAt = now
+                        val continuationGate = maxOf(0.0030f, noiseFloor * 1.8f)
+                        if (rms >= continuationGate) lastVoiceAt = now
                         if (now - lastVoiceAt >= 1800L || capturedCount >= captured.size) break
                     }
                 }
