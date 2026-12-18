@@ -25,9 +25,9 @@ Java_com_jarvis_personal_LocalAiBrain_nativeLoad(JNIEnv * env, jobject, jstring 
     env->ReleaseStringUTFChars(jpath, path);
     if (!g_model) { LOGE("Could not load GGUF model"); return JNI_FALSE; }
     llama_context_params context_params = llama_context_default_params();
-    context_params.n_ctx = 512;
-    context_params.n_batch = 128;
-    context_params.n_ubatch = 128;
+    context_params.n_ctx = 384;
+    context_params.n_batch = 64;
+    context_params.n_ubatch = 64;
     context_params.n_threads = 2;
     context_params.n_threads_batch = 2;
     g_context = llama_init_from_model(g_model, context_params);
