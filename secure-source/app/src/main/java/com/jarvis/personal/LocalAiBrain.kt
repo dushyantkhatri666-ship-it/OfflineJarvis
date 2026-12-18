@@ -115,12 +115,18 @@ object LocalAiBrain {
                 }
                 val chatPrompt = "<|im_start|>system\nतुम Jarvis हो। उपयोगकर्ता को सरल हिंदी या Hinglish में मदद करो। तथ्य न पता हों तो साफ बताओ।<|im_end|>\n" +
                     "<|im_start|>user\n" + prompt.take(2600) + "<|im_end|>\n<|im_start|>assistant\n"
-                val answer = nativeGenerate(chatPrompt, 112).trim()
+                val answer = nativeGenerate(chatPrompt, 72).trim()
                 if (answer.isBlank()) error("AI ने खाली जवाब दिया। छोटा सवाल पूछकर फिर कोशिश करें।")
                 mainHandler.post { callback(true, answer.take(1800)) }
             } catch (e: Exception) {
                 mainHandler.post { callback(false, e.message ?: "Local AI में त्रुटि हुई।") }
             } finally {
+                // This phone has only 2 GB RAM. Release the 0.5B model after each answer
+                // so it does not remain resident and slow down the rest of Android.
+                if (modelLoaded && libraryLoaded) {
+                    try { nativeUnload() } catch (_: Exception) {}
+                    modelLoaded = false
+                }
                 busy.set(false)
             }
         }
