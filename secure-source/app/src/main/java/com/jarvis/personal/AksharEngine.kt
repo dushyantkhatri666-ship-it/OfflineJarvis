@@ -24,7 +24,7 @@ internal object AksharEngine {
     ): String
 
     fun warm(modelFile: File) = synchronized(lock) {
-        check(available) { "Akshar का ARM64 native engine उपलब्ध नहीं है" }
+        check(available) { "इस फोन के लिए Akshar native engine उपलब्ध नहीं है" }
         val path = modelFile.canonicalPath
         val modified = modelFile.lastModified()
         if (loadedFile != path || loadedModified != modified) {
@@ -37,7 +37,7 @@ internal object AksharEngine {
     }
 
     fun transcribe(modelFile: File, pcm: FloatArray, language: String = "hi"): String = synchronized(lock) {
-        check(available) { "Akshar का ARM64 native engine उपलब्ध नहीं है" }
+        check(available) { "इस फोन के लिए Akshar native engine उपलब्ध नहीं है" }
         require(pcm.isNotEmpty() && pcm.size <= 16000 * 30) { "Audio clip 30 seconds से छोटा होना चाहिए" }
         warm(modelFile)
         val response = JSONObject(nativeTranscribe(pcm, if (language == "en") "en" else "hi", null))
