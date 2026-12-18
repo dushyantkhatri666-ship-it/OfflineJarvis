@@ -151,6 +151,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "सीखे हुए ऐप स्क्रीन देखें"
             setOnClickListener { showUiLearning() }
         }
+        val demoLearning = Button(this).apply {
+            text = "मुझे करके सिखाओ (Demo Training)"
+            setOnClickListener { showDemoTraining() }
+        }
         val help = Button(this).apply {
             text = "कमांड सहायता"
             setOnClickListener { showHelp() }
@@ -176,6 +180,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(memory)
         root.addView(training)
         root.addView(uiLearning)
+        root.addView(demoLearning)
         root.addView(help)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -687,6 +692,53 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun showDemoTraining() {
+        val options = arrayOf(
+            if (JarvisDemoStore.isRecording(this)) "रिकॉर्डिंग बंद करके तरीका सेव करें" else "नया तरीका सिखाएँ",
+            "सीखे हुए तरीके चलाएँ",
+            "सभी Demo तरीके मिटाएँ"
+        )
+        AlertDialog.Builder(this).setTitle("Jarvis को फोन चलाना सिखाएँ")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> if (JarvisDemoStore.isRecording(this)) {
+                        val recipe = JarvisDemoStore.stop(this)
+                        if (recipe == null) reply("कम से कम 2 सुरक्षित बटन क्लिक रिकॉर्ड नहीं हुए। दोबारा कोशिश करें।")
+                        else reply("तरीका " + recipe.name + " सेव हुआ। " + recipe.steps.size + " सुरक्षित क्लिक स्टेप सीखे।")
+                    } else {
+                        val nameInput = EditText(this).apply { hint = "जैसे: YouTube में Search खोलना"; maxLines = 1 }
+                        AlertDialog.Builder(this).setTitle("इस तरीके का नाम")
+                            .setMessage("रिकॉर्डिंग शुरू करने के बाद लक्ष्य ऐप में सामान्य तरीके से बटन दबाओ। Jarvis केवल सुरक्षित बटन के resource IDs और view प्रकार रखेगा; स्क्रीन टेक्स्ट, टाइप किए शब्द, पासवर्ड या स्क्रीनशॉट नहीं। अधिकतम 15 क्लिक स्टेप।")
+                            .setView(nameInput)
+                            .setPositiveButton("रिकॉर्डिंग शुरू") { _, _ ->
+                                val name = nameInput.text.toString().trim()
+                                if (name.isBlank()) reply("पहले तरीके का नाम लिखो।")
+                                else { JarvisDemoStore.start(this, name); reply("Demo recording चालू है। अब लक्ष्य ऐप में जाकर तरीका करके दिखाओ। पूरा होने पर Jarvis खोलकर इसी बटन से रिकॉर्डिंग बंद करो।") }
+                            }.setNegativeButton("रद्द", null).show()
+                    }
+                    1 -> showDemoRecipes()
+                    2 -> AlertDialog.Builder(this).setTitle("सभी सिखाए तरीके मिटाएँ?")
+                        .setMessage("सिर्फ Demo click recipes मिटेंगी। Voice corrections और personal memory सुरक्षित रहेंगी।")
+                        .setPositiveButton("मिटाएँ") { _, _ -> JarvisDemoStore.clear(this); reply("सभी Demo तरीके मिटा दिए।") }
+                        .setNegativeButton("रद्द", null).show()
+                }
+            }.setNegativeButton("बंद", null).show()
+    }
+
+    private fun showDemoRecipes() {
+        val recipes = JarvisDemoStore.recipes(this)
+        if (recipes.isEmpty()) { reply("अभी कोई Demo तरीका सेव नहीं है। पहले नया तरीका सिखाएँ।"); return }
+        val labels = recipes.map { it.name + " • " + it.packageName.substringAfterLast(".") + " • " + it.steps.size + " स्टेप" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("कौन-सा तरीका चलाना है?")
+            .setItems(labels) { _, which ->
+                val recipe = recipes[which]
+                AlertDialog.Builder(this).setTitle(recipe.name)
+                    .setMessage("Jarvis लक्ष्य ऐप खोलेगा और केवल रिकॉर्ड किए सुरक्षित, uniquely matched बटन दबाएगा। स्क्रीन बदलने या बटन स्पष्ट न मिलने पर रुक जाएगा। टेक्स्ट टाइप करना, भेजना, भुगतान या delete करना रिकॉर्ड/रीप्ले नहीं होगा।")
+                    .setPositiveButton("चलाएँ") { _, _ ->
+                        if (!JarvisAccessibilityService.replayDemo(recipe.id)) reply("Phone Control Accessibility चालू नहीं है या ऐप उपलब्ध नहीं है। पहले अनुमति चालू करें।")
+                    }.setNegativeButton("रद्द", null).show()
+            }.setNegativeButton("बंद", null).show()
+    }
     private fun showMemory() {
         val memories = prefs.getStringSet("memories", emptySet())?.toList().orEmpty()
         val body = if (memories.isEmpty()) "अभी कोई सेव की हुई बात नहीं है।\nकहें: 'याद रखो मेरा पसंदीदा रंग नीला है'।"
