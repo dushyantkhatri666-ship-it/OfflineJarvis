@@ -37,7 +37,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val command = intent?.getStringExtra(JarvisWakeService.EXTRA_COMMAND).orEmpty()
-            if (command.isNotBlank()) { input.setText(command); input.setSelection(input.text.length); handle(command) }
+            if (command.isNotBlank()) { lastRecognizedText = command; input.setText(command); input.setSelection(input.text.length); handle(command) }
         }
     }
     private lateinit var tts: TextToSpeech
@@ -46,9 +46,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var onlineApiKey = ""
     private val audioPermissionRequest = 8201
     private val history = mutableListOf<String>()
+    private lateinit var learningStore: JarvisLearningStore
+    private var lastRecognizedText: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        learningStore = JarvisLearningStore(this)
         tts = TextToSpeech(this, this)
         loadHistory()
 
@@ -56,6 +59,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             this,
             onStatus = { message -> statusText.text = message },
             onRecognized = { words ->
+                lastRecognizedText = words
                 micButton.text = "🎙 बोलें"
                 input.setText(words)
                 input.setSelection(input.text.length)
@@ -139,6 +143,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "मेमोरी देखें"
             setOnClickListener { showMemory() }
         }
+        val training = Button(this).apply {
+            text = "गलत सुनने पर Jarvis को सुधार सिखाएँ"
+            setOnClickListener { showCorrectionDialog() }
+        }
         val help = Button(this).apply {
             text = "कमांड सहायता"
             setOnClickListener { showHelp() }
@@ -162,6 +170,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(accessibility)
         root.addView(online)
         root.addView(memory)
+        root.addView(training)
         root.addView(help)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -291,9 +300,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun handle(raw: String) {
-        val query = raw.trim()
-        if (query.isEmpty()) return
-        append("तुम: " + query)
+        val heard = raw.trim()
+        if (heard.isEmpty()) return
+        val query = learningStore.correctedCommand(heard) ?: heard
+        if (query != heard) append("सीखा हुआ सुधार लागू किया: " + query)
+        append("तुम: " + heard)
         val command = query.lowercase(Locale.ROOT).trim()
 
         when {
@@ -588,6 +599,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setMessage("Android Accessibility चालू करने पर Jarvis आपके कहने पर स्क्रीन का टेक्स्ट पढ़ सकता है, क्लिक/टाइप/स्क्रॉल कर सकता है और Back/Home कर सकता है। पासवर्ड बॉक्स को पढ़ना या उनमें टाइप करना बंद है।")
             .setPositiveButton("सेटिंग खोलें") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             .setNegativeButton("रद्द", null).show()
+    }
+
+    private fun showCorrectionDialog() {
+        val heard = lastRecognizedText.trim()
+        if (heard.isBlank()) {
+            reply("पहले Jarvis से कुछ बुलवाएँ। फिर यहाँ उसका सही वाक्य सिखा सकते हैं।")
+            return
+        }
+        val corrected = EditText(this).apply {
+            setText(heard)
+            setSelection(text.length)
+            hint = "तुमने वास्तव में क्या कहा था?"
+            minLines = 1
+            maxLines = 3
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Jarvis ने गलत सुना?")
+            .setMessage("Jarvis ने यह सुना:\\n$heard\\n\\nइसे सही करके सिखाओ। अगली बार यही वाक्य मिलने पर सुधार लागू होगा।")
+            .setView(corrected)
+            .setPositiveButton("सुधार सहेजें") { _, _ ->
+                val value = corrected.text.toString().trim()
+                if (learningStore.saveCorrection(heard, value)) {
+                    reply("सुधार सेव कर लिया। अगली बार यही वाक्य सुनने पर इसे लागू करूँगा।")
+                } else {
+                    reply("सुधार सेव नहीं हुआ। सही वाक्य अलग और खाली न हो, यह जाँचें।")
+                }
+            }
+            .setNeutralButton("सीखे हुए सुधार देखें") { _, _ -> showLearnedCorrections() }
+            .setNegativeButton("रद्द", null)
+            .show()
+    }
+
+    private fun showLearnedCorrections() {
+        val items = learningStore.recentCorrections(50)
+        val message = if (items.isEmpty()) "अभी कोई सुधार सेव नहीं है।"
+        else items.joinToString("\\n\\n") { "सुना: ${it.heardText}\\nसही: ${it.correctedText}" }
+        AlertDialog.Builder(this)
+            .setTitle("Jarvis के सीखे हुए सुधार")
+            .setMessage(message)
+            .setPositiveButton("ठीक है", null)
+            .setNegativeButton("सुधार हटाएँ") { _, _ ->
+                if (items.isNotEmpty()) {
+                    val labels = items.map { it.heardText + " → " + it.correctedText }.toTypedArray()
+                    AlertDialog.Builder(this)
+                        .setTitle("कौन-सा सुधार हटाना है?")
+                        .setItems(labels) { _, which ->
+                            learningStore.deleteCorrection(items[which].heardText)
+                            showLearnedCorrections()
+                        }.setNegativeButton("रद्द", null).show()
+                }
+            }.show()
     }
 
     private fun showMemory() {
