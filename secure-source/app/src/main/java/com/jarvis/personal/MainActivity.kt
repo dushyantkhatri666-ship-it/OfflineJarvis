@@ -148,7 +148,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } else {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("ऑफलाइन AI Brain डाउनलोड")
-                        .setMessage("Qwen2.5 0.5B Instruct का छोटा Q3 मॉडल लगभग 338 MB है। यह एक बार डाउनलोड होगा; इसके बाद AI जवाब फोन पर ही बनाएगा। 2GB RAM में जवाब धीमे हो सकते हैं और दूसरी भारी ऐप बंद रखना बेहतर है।")
+                        .setMessage("Qwen2.5 0.5B Instruct का छोटा Q3 मॉडल लगभग 338 MB है। यह केवल सामान्य सवालों के जवाब बनाने के लिए है—फोन के बटन दबाने या ऐप कंट्रोल करने वाला मॉडल नहीं है। फोन कंट्रोल अलग Accessibility कमांड से होता है। 2GB RAM में यह मॉडल धीमा हो सकता है; जवाब के बाद इसे RAM से हटाया जाएगा ताकि फोन कम हैंग हो।")
                         .setPositiveButton("डाउनलोड करें") { _, _ ->
                             aiBrainButton.text = "डाउनलोड हो रहा है…"
                             LocalAiBrain.download(
