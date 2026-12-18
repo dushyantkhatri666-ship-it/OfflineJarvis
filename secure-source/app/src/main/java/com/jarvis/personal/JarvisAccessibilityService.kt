@@ -188,7 +188,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         val text = raw.lowercase(Locale.ROOT).trim()
         val hasAction = listOf(
             "खोल", "खोलो", "खोल दो", "kholo", "khol", "ओपन", "open", "launch", "start",
-            "जाओ", "search", "सर्च", "खोज", "ढूंढ", "ढूँढ"
+            "जाओ", "search", "सर्च", "खोज", "ढूंढ", "ढूँढ", "dhoondo", "dhundo", "talash", "तलाश"
         ).any { text.contains(it) }
         if (!hasAction) return null
 
@@ -206,7 +206,7 @@ class JarvisAccessibilityService : AccessibilityService() {
 
         val app = matchedAlias.second
         val markerRegex = Regex(
-            "(?:search|सर्च|खोज|ढूंढो|ढूँढो|खोजो)\\s*(?:(?:for|karo|kar|करो|कर)\\s*)?",
+            "(?:search|सर्च|खोज|ढूंढो|ढूँढो|खोजो|dhoondo|dhundo|talash|तलाश)\\s*(?:(?:for|karo|kar|करो|कर)\\s*)?",
             RegexOption.IGNORE_CASE
         )
         val marker = markerRegex.find(text)
@@ -225,7 +225,9 @@ class JarvisAccessibilityService : AccessibilityService() {
             matchedAlias.first.lowercase(Locale.ROOT), app.lowercase(Locale.ROOT),
             "youtube", "यूट्यूब", "खोलकर", "खोल कर", "खोलो", "खोल दो", "खोलना",
             "kholo", "khol", "open", "launch", "start", "aur", "and", "usme", "us mein",
-            "me", "mein", "mein jaakar", "jaakar", "ja ke", "par", "में जाकर", "जाकर",
+            "me", "mein", "mein jaakar", "mein jaake", "jaakar", "ja ke", "jaake", "par",
+            "ke andar", "ke bheetar", "uske andar", "uske bheetar", "usme jaake",
+            "में जाकर", "में जाके", "जाकर", "जाके", "के अंदर", "के भीतर", "उसके अंदर", "उसके भीतर",
             "उसमें", "उस मे", "उस पर", "इसमें", "इस मे", "में", "पर", "ऐप", "app",
             "please", "jarvis", "जार्विस"
         ).distinct()
