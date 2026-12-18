@@ -375,6 +375,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             command.contains("मेमोरी साफ") || command == "clear memory" -> confirmClearMemory()
             command.contains("सभी ऐप") || command.contains("ऐप की सूची") ||
                 command == "show apps" || command == "list apps" || command == "apps" -> showInstalledApps()
+            isYouTubeSearchRequest(command) -> {
+                val term = extractYouTubeSearchQuery(query)
+                if (term.isBlank()) {
+                    reply("YouTube पर क्या खोजूँ? वीडियो या चैनल का नाम बताइए।")
+                } else try {
+                    val url = "https://www.youtube.com/results?search_query=" + Uri.encode(term)
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    reply("YouTube पर खोज रहा हूँ: " + term)
+                } catch (_: Exception) {
+                    reply("YouTube Search नहीं खुल पाया।")
+                }
+            }
             isWebSearchRequest(command) -> {
                 val term = extractWebSearchQuery(query)
                 if (term.isBlank()) reply("क्या खोज करना है, वह बताइए।")
@@ -481,6 +493,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (ok) reply(answer) else reply("Local AI Brain जवाब नहीं दे पाया: " + answer)
             }
         }
+    }
+
+    private fun isYouTubeSearchRequest(command: String): Boolean {
+        val hasYouTube = command.contains("youtube") || command.contains("यूट्यूब")
+        val hasSearch = listOf("search", "सर्च", "खोज", "ढूंढ", "ढूँढ", "तलाश").any { command.contains(it) }
+        return hasYouTube && hasSearch
+    }
+
+    private fun extractYouTubeSearchQuery(raw: String): String {
+        var value = raw
+        val removable = listOf(
+            "youtube", "यूट्यूब", "search for", "search", "सर्च करो", "सर्च", "खोजो", "खोज",
+            "ढूंढो", "ढूँढो", "तलाश करो", "तलाश", "please", "jarvis", "जार्विस",
+            "open", "खोलकर", "खोल कर", "खोलो", "खोल दो", "जाओ", "जाकर", "जाके",
+            "aur", "and", "और", "उसमें", "उस मे", "उस पर", "में जाकर", "में जाके",
+            "पर", "पे", "में", "मे", "for", "on", "in", "to", "karo", "kar", "करो", "कर"
+        )
+        removable.sortedByDescending { it.length }.forEach { phrase ->
+            value = value.replace(
+                Regex("(?<![\\\\p{L}\\\\p{N}])" + Regex.escape(phrase) + "(?![\\\\p{L}\\\\p{N}])", RegexOption.IGNORE_CASE),
+                " "
+            )
+        }
+        return value.replace(Regex("[,;:]+"), " ").replace(Regex("\\\\s+"), " ").trim()
     }
 
     private fun isWebSearchRequest(command: String): Boolean {
