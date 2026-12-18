@@ -11,8 +11,8 @@ android {
         applicationId = "com.jarvis.personal.hybrid"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "3.0"
+        versionCode = 2
+        versionName = "3.1"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
