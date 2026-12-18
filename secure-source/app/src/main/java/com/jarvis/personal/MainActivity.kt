@@ -444,7 +444,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun isInAppSearchRequest(command: String): Boolean {
-        val hasSearch = listOf("search", "सर्च", "खोज", "ढूंढ", "ढूँढ").any { command.contains(it) }
+        val hasSearch = listOf("search", "सर्च", "खोज", "ढूंढ", "ढूँढ", "dhoondo", "dhundo", "तलाश", "talash").any { command.contains(it) }
         val hasKnownApp = listOf(
             "youtube", "यूट्यूब", "whatsapp", "व्हाट्सएप", "chrome", "क्रोम",
             "play store", "प्ले स्टोर", "camera", "कैमरा", "gallery", "गैलरी",
@@ -712,7 +712,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "ऐप: 'WhatsApp खोलो', 'Chrome खोलो', 'Calculator खोलो', 'सभी ऐप दिखाओ'\n\n" +
                 "ऐप में खोज: 'YouTube खोलकर उसमें तारक मेहता सर्च करो' — Accessibility चालू होनी चाहिए। दूसरे installed apps के नाम भी आज़मा सकते हैं।\n\n" +
                 "इंटरनेट खोज: 'इंटरनेट पर सर्च करो राजस्थान की खबरें' — ब्राउज़र में Google Search खुलेगा।\n\n" +
-                "स्क्रीन: 'स्क्रीन पढ़ो', 'स्क्रीन समझाओ', 'क्लिक Search', 'लिखो नमस्ते'। स्क्रीन समझाने के लिए भेजने से पहले अनुमति माँगी जाएगी।\n\n" +
+                "स्क्रीन: 'स्क्रीन पढ़ो', 'स्क्रीन समझाओ', 'क्लिक Search', 'लिखो नमस्ते'। स्क्रीन समझाने के लिए भेजने से पहले अनुमति माँगी जाएगी।\n" +
+                "UI Learning: Accessibility चालू रहने पर Jarvis ऐप के स्क्रीन लेआउट और सुरक्षित बटन/फ़ील्ड IDs सीखता है। 'सीखे हुए ऐप स्क्रीन देखें' में प्रगति देख या मिटा सकते हैं।\n\n" +
                 "नेविगेशन: 'वापस जाओ', 'होम स्क्रीन', 'नीचे स्क्रॉल', 'ऊपर स्क्रॉल'\n\n" +
                 "मेमोरी: 'याद रखो मेरा पसंदीदा रंग नीला है', 'मुझे क्या याद है'\n\n" +
                 "Wake Word: 'Jarvis' चालू करें। माइक्रोफोन की स्थायी सूचना दिखेगी; Android/बैटरी सेटिंग इसे रोक सकती हैं।\n\n" +
