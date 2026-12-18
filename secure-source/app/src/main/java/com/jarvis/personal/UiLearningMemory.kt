@@ -114,6 +114,38 @@ object UiLearningMemory {
         } catch (_: Exception) { emptySet() }
     }
 
+    data class LearnedApp(
+        val packageName: String,
+        val screenCount: Int,
+        val clickableIds: Int,
+        val editableIds: Int,
+        val lastSeen: Long
+    )
+
+    /** Lists only package names and UI structure counts; no screen text is retained. */
+    fun learnedApps(context: Context): List<LearnedApp> {
+        return try {
+            val all = JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_APPS, "{}") ?: "{}")
+            all.keys().asSequence().mapNotNull { packageName ->
+                val app = all.optJSONObject(packageName) ?: return@mapNotNull null
+                val screens = app.optJSONArray("screens") ?: JSONArray()
+                val clickIds = LinkedHashSet<String>()
+                val editIds = LinkedHashSet<String>()
+                for (i in 0 until screens.length()) {
+                    val nodes = screens.optJSONObject(i)?.optJSONArray("nodes") ?: continue
+                    for (j in 0 until nodes.length()) {
+                        val node = nodes.optJSONObject(j) ?: continue
+                        val id = node.optString("id")
+                        if (id.isNotBlank() && node.optBoolean("click")) clickIds.add(id)
+                        if (id.isNotBlank() && node.optBoolean("edit")) editIds.add(id)
+                    }
+                }
+                LearnedApp(packageName, screens.length(), clickIds.size, editIds.size, app.optLong("lastSeen", 0L))
+            }.sortedByDescending { it.lastSeen }.toList()
+        } catch (_: Exception) { emptyList() }
+    }
+
     fun describe(context: Context, packageName: String): String {
         return try {
             val all = JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
