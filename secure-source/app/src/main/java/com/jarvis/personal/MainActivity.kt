@@ -139,6 +139,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "Online AI सेटिंग"
             setOnClickListener { configureOnline() }
         }
+        val aiBrainButton = Button(this).apply {
+            text = if (LocalAiBrain.isDownloaded(this@MainActivity)) "🧠 Local AI Brain तैयार है" else "🧠 Local AI Brain डाउनलोड करें (338 MB)"
+            setOnClickListener {
+                if (LocalAiBrain.isDownloaded(this@MainActivity)) {
+                    reply("Local AI Brain डाउनलोड है। अब सामान्य सवाल हिंदी या Hinglish में पूछ सकते हैं। पहली बार मॉडल लोड होने में थोड़ा समय लगेगा।")
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("ऑफलाइन AI Brain डाउनलोड")
+                        .setMessage("Qwen2.5 0.5B Instruct का छोटा Q3 मॉडल लगभग 338 MB है। यह एक बार डाउनलोड होगा; इसके बाद AI जवाब फोन पर ही बनाएगा। 2GB RAM में जवाब धीमे हो सकते हैं और दूसरी भारी ऐप बंद रखना बेहतर है।")
+                        .setPositiveButton("डाउनलोड करें") { _, _ ->
+                            aiBrainButton.text = "डाउनलोड हो रहा है…"
+                            LocalAiBrain.download(
+                                this@MainActivity,
+                                { percent -> runOnUiThread { statusText.text = "AI मॉडल डाउनलोड: $percent%" } },
+                                { ok, message ->
+                                    runOnUiThread {
+                                        aiBrainButton.text = if (ok) "🧠 Local AI Brain तैयार है" else "🧠 AI Brain फिर डाउनलोड करें"
+                                        statusText.text = message
+                                        reply(message)
+                                    }
+                                }
+                            )
+                        }
+                        .setNegativeButton("रद्द", null)
+                        .show()
+                }
+            }
+        }
         val memory = Button(this).apply {
             text = "मेमोरी देखें"
             setOnClickListener { showMemory() }
@@ -177,6 +205,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(modelButton)
         root.addView(accessibility)
         root.addView(online)
+        root.addView(aiBrainButton)
         root.addView(memory)
         root.addView(training)
         root.addView(uiLearning)
@@ -369,8 +398,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val model = prefs.getString("model", "gpt-4o-mini") ?: "gpt-4o-mini"
                     if (endpoint.isNotBlank() && onlineApiKey.isNotBlank()) {
                         confirmOnlineScreenSend(endpoint, model, query, screen)
+                    } else if (LocalAiBrain.isDownloaded(this)) {
+                        askLocalAi("इस फोन स्क्रीन को हिंदी में समझाओ। मुख्य जानकारी और उपलब्ध विकल्प बताओ:\n" + screen)
                     } else {
-                        reply(screen)
+                        reply(screen + "\n\nस्क्रीन का सार AI से समझने के लिए पहले Local AI Brain डाउनलोड करें।")
                     }
                 }
             }
@@ -419,11 +450,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> {
                 val endpoint = prefs.getString("endpoint", "") ?: ""
                 val model = prefs.getString("model", "gpt-4o-mini") ?: "gpt-4o-mini"
-                if (endpoint.isNotBlank() && onlineApiKey.isNotBlank()) {
-                    confirmOnlineSend(endpoint, model, query)
+                if (LocalAiBrain.isDownloaded(this)) {
+                    askLocalAi(query)
                 } else {
-                    reply("यह सवाल मेरे Offline कमांड में नहीं है। सामान्य बातचीत के लिए Online AI सेटअप करना होगा।")
+                    reply("इस सवाल का जवाब देने के लिए पहले ऊपर वाला Local AI Brain डाउनलोड करें। डाउनलोड के बाद बिना API key और बिना इंटरनेट सामान्य AI बातचीत चलेगी।")
                 }
+            }
+        }
+    }
+
+    private fun askLocalAi(question: String) {
+        val memories = prefs.getStringSet("memories", emptySet())?.toList()?.take(20)?.joinToString("\n").orEmpty()
+        val context = history.dropLast(1).takeLast(8).joinToString("\n").take(1800)
+        val prompt = buildString {
+            append("तुम Jarvis हो, उपयोगकर्ता के निजी फोन पर चलने वाले सहायक। हमेशा सरल हिंदी या Hinglish में जवाब दो, जब तक उपयोगकर्ता English न माँगे। जवाब छोटे, स्पष्ट और उपयोगी रखो। जो जानकारी निश्चित न हो उसे सच बताकर अनुमान मत लगाओ। फोन पर कोई कार्रवाई करने का दावा मत करो जब तक ऐप ने वास्तव में कार्रवाई न की हो।\n")
+            if (memories.isNotBlank()) append("\nउपयोगकर्ता की सेव की हुई यादें:\n").append(memories)
+            if (context.isNotBlank()) append("\nहाल की बातचीत:\n").append(context)
+            append("\nवर्तमान सवाल: ").append(question.take(1600))
+        }
+        reply("सोच रहा हूँ…", false)
+        LocalAiBrain.ask(this, prompt) { ok, answer ->
+            runOnUiThread {
+                if (ok) reply(answer) else reply("Local AI Brain जवाब नहीं दे पाया: " + answer)
             }
         }
     }
@@ -899,6 +947,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             wakeReceiverRegistered = false
         }
         onlineApiKey = ""
+        LocalAiBrain.unload()
         if (::voice.isInitialized) voice.release()
         if (::tts.isInitialized) {
             tts.stop()

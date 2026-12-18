@@ -30,7 +30,7 @@ jobs:
       - name: Install Android SDK
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
 
       - name: Extract base Android project
         run: |
@@ -64,6 +64,16 @@ jobs:
           test -f project/app/src/main/java/com/jarvis/personal/AppKnowledge.kt
           grep -q 'AppKnowledge.aliases' project/app/src/main/java/com/jarvis/personal/JarvisAccessibilityService.kt
 
+      - name: Prepare llama.cpp offline AI engine
+        run: |
+          set -euo pipefail
+          mkdir -p project/app/src/main/cpp
+          cp secure-source/native/llama-jni/CMakeLists.txt project/app/src/main/cpp/CMakeLists.txt
+          cp secure-source/native/llama-jni/jarvis_llama.cpp project/app/src/main/cpp/jarvis_llama.cpp
+          git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git project/app/src/main/cpp/llama.cpp
+          git -C project/app/src/main/cpp/llama.cpp fetch --depth 1 origin 0e66caddc718cfabf35b7c04c4097a8cfa26eb4e
+          git -C project/app/src/main/cpp/llama.cpp checkout 0e66caddc718cfabf35b7c04c4097a8cfa26eb4e
+          echo "Pinned llama.cpp revision: 0e66caddc718cfabf35b7c04c4097a8cfa26eb4e"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
