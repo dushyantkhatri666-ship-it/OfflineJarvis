@@ -471,6 +471,68 @@ class JarvisAccessibilityService : AccessibilityService() {
         mainHandler.postDelayed({ submitInAppSearch(query, attempt + 1) }, 350)
     }
 
+    private fun beginDemoReplay(recipeId: String): Boolean {
+        val recipe = JarvisDemoStore.get(this, recipeId) ?: return false
+        val launch = packageManager.getLaunchIntentForPackage(recipe.packageName) ?: return false
+        try {
+            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            feedback("सीखा हुआ तरीका शुरू कर रहा हूँ: " + recipe.name)
+            mainHandler.postDelayed({ replayDemoStep(recipe, 0, 0) }, 1800)
+            return true
+        } catch (_: Exception) {
+            feedback("उस ऐप को खोल नहीं पाया।")
+            return false
+        }
+    }
+
+    private fun replayDemoStep(recipe: JarvisDemoStore.Recipe, index: Int, retry: Int) {
+        if (index >= recipe.steps.size) {
+            feedback("सीखा हुआ तरीका पूरा हुआ। स्क्रीन पर परिणाम जाँच लें।")
+            return
+        }
+        if (foregroundPackage != recipe.packageName) {
+            if (retry >= 5) { feedback("ऐप बदल गया; सुरक्षा के लिए तरीका रोक दिया।"); return }
+            mainHandler.postDelayed({ replayDemoStep(recipe, index, retry + 1) }, 500)
+            return
+        }
+        val root = rootInActiveWindow
+        if (root == null) {
+            if (retry >= 5) { feedback("स्क्रीन नहीं पढ़ पाया; तरीका रोक दिया।"); return }
+            mainHandler.postDelayed({ replayDemoStep(recipe, index, retry + 1) }, 500)
+            return
+        }
+        val step = recipe.steps[index]
+        val matches = mutableListOf<AccessibilityNodeInfo>()
+        fun walk(node: AccessibilityNodeInfo?) {
+            if (node == null || node.isPassword || matches.size > 1) return
+            val id = try { node.viewIdResourceName.orEmpty().substringAfterLast('/') } catch (_: Exception) { "" }
+            val cls = node.className?.toString()?.substringAfterLast('.').orEmpty()
+            if (id == step.viewId && cls == step.className && node.isClickable) {
+                val label = (node.text?.toString().orEmpty() + " " +
+                    node.contentDescription?.toString().orEmpty()).lowercase(Locale.ROOT)
+                val blocked = listOf("send", "delete", "remove", "pay", "payment", "purchase",
+                    "buy", "transfer", "logout", "sign out", "submit", "call", "message", "share",
+                    "भेजें", "मिटाएँ", "हटाएँ", "भुगतान", "खरीदें", "कॉल").any { label.contains(it) }
+                if (!blocked) matches.add(node)
+            }
+            for (i in 0 until node.childCount) walk(node.getChild(i))
+        }
+        walk(root)
+        if (matches.size != 1) {
+            if (retry >= 3) {
+                feedback("सीखे हुए बटन की पहचान नहीं हुई; गलत जगह क्लिक से बचने के लिए तरीका रोक दिया।")
+                return
+            }
+            mainHandler.postDelayed({ replayDemoStep(recipe, index, retry + 1) }, 600)
+            return
+        }
+        if (!matches[0].performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            feedback("बटन दब नहीं पाया; तरीका रोक दिया।")
+            return
+        }
+        mainHandler.postDelayed({ replayDemoStep(recipe, index + 1, 0) }, 850)
+    }
+
     override fun onInterrupt() {}
     override fun onServiceConnected() {
         instance = this
@@ -481,6 +543,23 @@ class JarvisAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event?.packageName?.toString()?.let { foregroundPackage = it }
         val type = event?.eventType ?: return
+        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED && JarvisDemoStore.isRecording(this)) {
+            val pkg = event.packageName?.toString().orEmpty()
+            val source = try { event.source } catch (_: Exception) { null }
+            if (source != null && !source.isPassword) {
+                var clickable: AccessibilityNodeInfo? = source
+                while (clickable != null && !clickable.isClickable) clickable = clickable.parent
+                val node = clickable
+                if (node != null && !node.isPassword) {
+                    val id = try { node.viewIdResourceName.orEmpty() } catch (_: Exception) { "" }
+                    val label = (event.text?.joinToString(" ").orEmpty() + " " +
+                        event.contentDescription?.toString().orEmpty() + " " +
+                        node.text?.toString().orEmpty() + " " +
+                        node.contentDescription?.toString().orEmpty())
+                    JarvisDemoStore.recordClick(this, pkg, id, node.className?.toString().orEmpty(), label)
+                }
+            }
+        }
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
             type == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
@@ -655,6 +734,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         private const val MAX_TYPED_TEXT = 500
         @Volatile private var instance: JarvisAccessibilityService? = null
         fun executeCommand(raw: String): Boolean = instance?.executeVoiceCommand(raw) ?: false
+        fun replayDemo(recipeId: String): Boolean = instance?.beginDemoReplay(recipeId) ?: false
         fun readScreen(): String = instance?.screenText() ?: ""
         fun clickText(text: String): Boolean = instance?.click(text) ?: false
         fun typeText(text: String): Boolean = instance?.type(text) ?: false
