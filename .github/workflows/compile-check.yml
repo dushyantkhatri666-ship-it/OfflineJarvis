@@ -47,13 +47,16 @@ jobs:
             https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
           test "$(stat -c%s project/app/libs/sherpa-onnx-2.0.4.aar)" -gt 10000000
 
-      - name: Build and verify Akshar ARM64 native engine
+      - name: Build and verify Akshar ARM64 and ARMv7 native engines
         run: |
+          set -euo pipefail
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
           bash secure-source/native/akshar-jni/build.sh
-          mkdir -p project/app/src/main/jniLibs/arm64-v8a
-          cp secure-source/native/akshar-jni/out/arm64-v8a/libwmwhistle.so project/app/src/main/jniLibs/arm64-v8a/
+          mkdir -p project/app/src/main/jniLibs/arm64-v8a project/app/src/main/jniLibs/armeabi-v7a
+          cp secure-source/native/akshar-jni/out/android-arm64/libwmwhistle.so project/app/src/main/jniLibs/arm64-v8a/
+          cp secure-source/native/akshar-jni/out/android-armv7/libwmwhistle.so project/app/src/main/jniLibs/armeabi-v7a/
           test "$(stat -c%s project/app/src/main/jniLibs/arm64-v8a/libwmwhistle.so)" -gt 100000
+          test "$(stat -c%s project/app/src/main/jniLibs/armeabi-v7a/libwmwhistle.so)" -gt 100000
 
       - name: Apply current Jarvis source
         run: |
