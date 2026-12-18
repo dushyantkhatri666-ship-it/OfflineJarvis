@@ -52,7 +52,7 @@ object JarvisDemoStore {
         if (steps.length() >= MAX_STEPS) return false
         val safeClass = className.substringAfterLast('.').take(60)
         val last = if (steps.length() > 0) steps.optJSONObject(steps.length() - 1) else null
-        if (last?.optString("id") == id && last.optString("class") == safeClass) return false
+        if (last != null && last.optString("id") == id && last.optString("class") == safeClass) return false
         steps.put(JSONObject().put("id", id).put("class", safeClass))
         prefs.edit().putString(KEY_PACKAGE, packageName).putString(KEY_STEPS, steps.toString()).apply()
         return true
