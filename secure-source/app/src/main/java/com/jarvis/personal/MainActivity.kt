@@ -147,6 +147,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "गलत सुनने पर Jarvis को सुधार सिखाएँ"
             setOnClickListener { showCorrectionDialog() }
         }
+        val uiLearning = Button(this).apply {
+            text = "सीखे हुए ऐप स्क्रीन देखें"
+            setOnClickListener { showUiLearning() }
+        }
         val help = Button(this).apply {
             text = "कमांड सहायता"
             setOnClickListener { showHelp() }
@@ -171,6 +175,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(online)
         root.addView(memory)
         root.addView(training)
+        root.addView(uiLearning)
         root.addView(help)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -650,6 +655,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }.setNegativeButton("रद्द", null).show()
                 }
             }.show()
+    }
+
+    private fun showUiLearning() {
+        val learned = UiLearningMemory.learnedApps(this)
+        val message = if (learned.isEmpty()) {
+            "अभी किसी दूसरे ऐप का स्क्रीन लेआउट नहीं सीखा है। Phone Control Accessibility चालू करके दूसरे ऐप इस्तेमाल करें; Jarvis उनके सुरक्षित UI ढाँचे को अपने-आप सीखेगा।"
+        } else {
+            "Jarvis ने ये ऐप स्क्रीन लेआउट सीखे हैं। वह स्क्रीन का निजी टेक्स्ट, चैट, पासवर्ड या टाइप किया हुआ डेटा सेव नहीं करता।\\n\\n" +
+                learned.joinToString("\\n\\n") {
+                    it.packageName + "\\nस्क्रीन: " + it.screenCount +
+                        " • क्लिक योग्य IDs: " + it.clickableIds +
+                        " • लिखने वाले फ़ील्ड: " + it.editableIds
+                }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Jarvis की UI Learning")
+            .setMessage(message)
+            .setPositiveButton("ठीक है", null)
+            .setNeutralButton("सीख मिटाएँ") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("सीखी हुई स्क्रीन मिटाएँ?")
+                    .setMessage("सभी ऐप के सेव किए UI ढाँचे हट जाएँगे। Voice corrections और personal memory नहीं मिटेंगे।")
+                    .setPositiveButton("मिटाएँ") { _, _ ->
+                        UiLearningMemory.clear(this)
+                        reply("सीखे हुए ऐप स्क्रीन लेआउट मिटा दिए।")
+                    }
+                    .setNegativeButton("रद्द", null)
+                    .show()
+            }
+            .show()
     }
 
     private fun showMemory() {
