@@ -545,8 +545,17 @@ class JarvisAccessibilityService : AccessibilityService() {
         val type = event?.eventType ?: return
         if (type == AccessibilityEvent.TYPE_VIEW_CLICKED && JarvisDemoStore.isRecording(this)) {
             val pkg = event.packageName?.toString().orEmpty()
+            val homePackage = try {
+                packageManager.resolveActivity(
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                    android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+                )?.activityInfo?.packageName.orEmpty()
+            } catch (_: Exception) { "" }
+            val isSystemSurface = pkg == homePackage || listOf(
+                "systemui", "permissioncontroller", "inputmethod", "keyboard", "launcher", "settings"
+            ).any { pkg.contains(it, ignoreCase = true) }
             val source = try { event.source } catch (_: Exception) { null }
-            if (source != null && !source.isPassword) {
+            if (!isSystemSurface && source != null && !source.isPassword) {
                 var clickable: AccessibilityNodeInfo? = source
                 while (clickable != null && !clickable.isClickable) clickable = clickable.parent
                 val node = clickable
