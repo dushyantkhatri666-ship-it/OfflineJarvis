@@ -2,7 +2,7 @@ name: Compile-only Jarvis check # verify guided demo learning
 
 on:
   push:
-    branches: [ main, jarvis-learning-foundation ]
+    branches: [ main, jarvis-learning-foundation, jarvis-offline-wake-memory ]
     paths:
       - 'secure-source/**'
       - 'OfflineJarvis-Full.zip'
