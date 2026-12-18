@@ -121,11 +121,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { toggleWakeWord() }
         }
         val modelButton = Button(this).apply {
-            text = "Offline Voice मॉडल डाउनलोड करें"
+            text = if (voice.hasOfflineCommandModel()) "Offline Voice मॉडल तैयार है" else "Optional Offline Voice Backup डाउनलोड करें"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Offline Voice Backup")
-                    .setMessage("यह डाउनलोड स्थानीय Hindi/Hinglish आवाज़ पहचान और Offline हिंदी बोलने की आवाज़ तैयार करता है। Wake Word के बाद Offline कमांड पहचानने के लिए ARM64 Akshar मॉडल भी जरूरी है। डाउनलोड के लिए इंटरनेट और पर्याप्त स्टोरेज चाहिए।")
+                    .setTitle("Offline Voice Backup (वैकल्पिक)")
+                    .setMessage("मुख्य Wake Word मॉडल APK में पहले से शामिल है। यह वैकल्पिक डाउनलोड Hindi/Vosk पहचान और Offline हिंदी बोलने की आवाज़ जोड़ता है। यदि फोन का Native Akshar engine उपलब्ध है तो bundled Hinglish मॉडल बिना डाउनलोड चलेगा।")
                     .setPositiveButton("डाउनलोड करें") { _, _ -> voice.downloadModels() }
                     .setNegativeButton("अभी नहीं", null)
                     .show()
@@ -276,13 +276,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             stopService(Intent(this, JarvisWakeService::class.java))
             wakeButton.text = "🟢 'Jarvis' Wake Word चालू करें"
             statusText.text = "Wake Word बंद है।"
-        } else if (!voice.hasOfflineCommandModel()) {
-            AlertDialog.Builder(this)
-                .setTitle("Offline Voice मॉडल चाहिए")
-                .setMessage("Wake Word के बाद बिना इंटरनेट कमांड सुनने के लिए पहले Offline Voice मॉडल डाउनलोड करें।")
-                .setPositiveButton("मॉडल डाउनलोड करें") { _, _ -> voice.downloadModels() }
-                .setNegativeButton("रद्द", null)
-                .show()
         } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8202)
         } else requestNotificationAndStartWakeWord()
