@@ -473,12 +473,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun askLocalAi(question: String) {
         val memories = prefs.getStringSet("memories", emptySet())?.toList()?.take(60)?.joinToString("\n").orEmpty()
-        val context = history.dropLast(1).takeLast(16).joinToString("\n").take(3000)
+        val context = history.dropLast(1).takeLast(6).joinToString("\n").take(1200)
         val prompt = buildString {
             append("तुम Jarvis हो, उपयोगकर्ता के निजी फोन पर चलने वाले सहायक। हमेशा सरल हिंदी या Hinglish में जवाब दो, जब तक उपयोगकर्ता English न माँगे। जवाब छोटे, स्पष्ट और उपयोगी रखो। जो जानकारी निश्चित न हो उसे सच बताकर अनुमान मत लगाओ। फोन पर कोई कार्रवाई करने का दावा मत करो जब तक ऐप ने वास्तव में कार्रवाई न की हो।\n")
             if (memories.isNotBlank()) append("\nउपयोगकर्ता की सेव की हुई यादें:\n").append(memories)
             if (context.isNotBlank()) append("\nहाल की बातचीत:\n").append(context)
-            append("\nवर्तमान सवाल: ").append(question.take(1600))
+            append("\nवर्तमान सवाल: ").append(question.take(1000))
         }
         reply("सोच रहा हूँ…", false)
         LocalAiBrain.ask(this, prompt) { ok, answer ->
