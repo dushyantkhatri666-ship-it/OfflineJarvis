@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.jarvis.personal"
     compileSdk = 35
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "com.jarvis.personal.hybrid"
