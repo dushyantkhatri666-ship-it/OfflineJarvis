@@ -106,7 +106,7 @@ jobs:
           curl -fL --retry 5 --retry-delay 3 \
             -o "$MODEL" \
             https://huggingface.co/byteknotlabs/AksharSTT-Lite-V4/resolve/7f879b2/akshar-lite-v4.cact
-          echo "9a7bdf9be822d66758a13ad0ec9ef90c6ec47a88a9be1aeb526ba9d3207eff6  $MODEL" | sha256sum -c -
+          echo "09a7bdf9be822d66758a13ad0ec9ef90c6ec47a88a9be1aeb526ba9d3207eff6  $MODEL" | sha256sum -c -
           test "$(stat -c%s "$MODEL")" -gt 1000000
           echo "Bundled AksharSTT model; first-run phone download is no longer required."
           test -s "project/app/src/main/assets/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"
