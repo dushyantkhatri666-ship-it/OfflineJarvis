@@ -121,7 +121,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { toggleWakeWord() }
         }
         val modelButton = Button(this).apply {
-            text = if (voice.hasOfflineCommandModel()) "Offline Voice मॉडल तैयार है" else "Optional Offline Voice Backup डाउनलोड करें"
+            text = "Optional Offline Voice Backup डाउनलोड करें"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Offline Voice Backup (वैकल्पिक)")
