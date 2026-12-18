@@ -3,6 +3,7 @@ package com.jarvis.personal
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
 import android.speech.RecognitionListener as AndroidRecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -173,7 +174,13 @@ class OfflineVoiceEngine(
                 // It can use its optimized online/on-device recognizer instead of running
                 // the heavy local model on a low-memory phone.
                 if (SpeechRecognizer.isRecognitionAvailable(app)) {
-                    val service = SpeechRecognizer.createSpeechRecognizer(app)
+                    val onDeviceAvailable = Build.VERSION.SDK_INT >= 31 &&
+                        SpeechRecognizer.isOnDeviceRecognitionAvailable(app)
+                    val service = if (onDeviceAvailable) {
+                        SpeechRecognizer.createOnDeviceSpeechRecognizer(app)
+                    } else {
+                        SpeechRecognizer.createSpeechRecognizer(app)
+                    }
                     systemRecognizer = service
                     service.setRecognitionListener(object : AndroidRecognitionListener {
                         override fun onReadyForSpeech(params: Bundle?) {
@@ -237,12 +244,12 @@ class OfflineVoiceEngine(
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, selectedLocale)
                         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, onDeviceAvailable)
                         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
                         putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
                     }
                     service.startListening(request)
-                    status("फोन की तेज़ Voice Recognition शुरू हो रही है…")
+                    status(if (onDeviceAvailable) "फोन की On-device Voice Recognition शुरू हो रही है…" else "फोन की Voice Recognition शुरू हो रही है…")
                 } else {
                     listening = false
                     startOfflineListening()
