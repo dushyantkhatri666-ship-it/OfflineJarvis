@@ -197,17 +197,62 @@ class JarvisWakeService : Service() {
 
     private fun onWakeWordDetected() {
         if (!running || commandRecognizer != null) return
-        updateNotification("Jarvis जाग गया — अब आदेश बोलें")
-        val modelFile = java.io.File(filesDir, "voice-models/hinglish-stt/akshar-lite-v4.cact")
-        if (AksharEngine.available && modelFile.isFile && modelFile.length() > 1_000_000L) {
-            // Let the wake-word AudioRecord release the microphone before opening it again.
-            main.postDelayed({ startOfflineCommandCapture(modelFile) }, 350L)
-            return
+        updateNotification("Jarvis जाग गया — आवाज़ पहचान तैयार कर रहा हूँ…")
+        // Copy and checksum the 20 MB bundled speech model off the main thread.
+        // Doing this from MainActivity's button text previously caused visible freezes.
+        main.postDelayed({
+            thread(name = "JarvisPrepareCommandModel") {
+                val modelFile = runCatching {
+                    if (AksharEngine.available) ensureBundledAksharModel() else null
+                }.getOrNull()
+                main.post {
+                    if (!running) { commandInProgress = false; return@post }
+                    if (modelFile != null) startOfflineCommandCapture(modelFile)
+                    else startSystemCommandCapture()
+                }
+            }
+        }, 350L)
+    }
+
+    private fun ensureBundledAksharModel(): java.io.File? {
+        val directory = java.io.File(filesDir, "voice-models/hinglish-stt")
+        val model = java.io.File(directory, "akshar-lite-v4.cact")
+        val expected = "9a7bdf9be822d66758a13ad0ec9ef90c6ec47a88a9be1aeb526ba9d3207eff6b"
+        fun digest(file: java.io.File): String {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    md.update(buffer, 0, count)
+                }
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }
         }
-        // The bundled offline Akshar engine is preferred. If this device cannot load
-        // that native ABI, fall back to Android's installed recognizer instead of
-        // leaving Wake Word permanently unusable. This fallback may need internet.
-        startSystemCommandCapture()
+        if (model.isFile && model.length() > 1_000_000L &&
+            runCatching { digest(model) == expected }.getOrDefault(false)) return model
+        if (!directory.exists() && !directory.mkdirs()) return null
+        val temporary = java.io.File(directory, "akshar-lite-v4.cact.part")
+        return try {
+            temporary.delete()
+            assets.open("akshar-lite-v4.cact").use { input ->
+                java.io.FileOutputStream(temporary).use { output -> input.copyTo(output) }
+            }
+            if (temporary.length() <= 1_000_000L || digest(temporary) != expected) {
+                temporary.delete()
+                null
+            } else {
+                if (!temporary.renameTo(model)) {
+                    temporary.copyTo(model, overwrite = true)
+                    temporary.delete()
+                }
+                model.takeIf { it.isFile && it.length() > 1_000_000L }
+            }
+        } catch (_: Exception) {
+            temporary.delete()
+            null
+        }
     }
 
     private fun startSystemCommandCapture() {
