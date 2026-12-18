@@ -67,10 +67,10 @@ class OfflineVoiceEngine(
     @Volatile var recognitionLanguage: String = "hi"
 
     fun hasOfflineTts(): Boolean = locateTtsFiles() != null
-    fun hasOfflineCommandModel(): Boolean = AksharEngine.available && locateAksharModel() != null
+    fun hasOfflineCommandModel(): Boolean = AksharEngine.available
 
     fun modelsReady(): Boolean = SpeechRecognizer.isRecognitionAvailable(app) ||
-        (AksharEngine.available && locateAksharModel() != null) || locateVoskModel() != null
+        AksharEngine.available || locateVoskModel() != null
     fun isListening(): Boolean = listening
 
     fun downloadModels() {
@@ -166,7 +166,7 @@ class OfflineVoiceEngine(
             try {
                 // Prefer the downloaded on-device Hindi/Hinglish model when available.
                 // This keeps mixed-language recognition working without internet.
-                if ((AksharEngine.available && locateAksharModel() != null) || locateVoskModel() != null) {
+                if (AksharEngine.available || locateVoskModel() != null) {
                     startOfflineListening()
                     return@post
                 }
