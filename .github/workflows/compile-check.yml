@@ -2,7 +2,7 @@ name: Compile-only Jarvis check # verify mic-safe submit fix
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, jarvis-learning-foundation ]
     paths:
       - 'secure-source/**'
       - 'OfflineJarvis-Full.zip'
