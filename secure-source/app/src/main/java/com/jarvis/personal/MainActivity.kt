@@ -722,9 +722,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val message = if (learned.isEmpty()) {
             "अभी किसी दूसरे ऐप का स्क्रीन लेआउट नहीं सीखा है। Phone Control Accessibility चालू करके दूसरे ऐप इस्तेमाल करें; Jarvis उनके सुरक्षित UI ढाँचे को अपने-आप सीखेगा।"
         } else {
-            "Jarvis ने ये ऐप स्क्रीन लेआउट सीखे हैं। वह स्क्रीन का निजी टेक्स्ट, चैट, पासवर्ड या टाइप किया हुआ डेटा सेव नहीं करता।\\n\\n" +
-                learned.joinToString("\\n\\n") {
-                    it.packageName + "\\nस्क्रीन: " + it.screenCount +
+            "Jarvis ने ये ऐप स्क्रीन लेआउट सीखे हैं। वह स्क्रीन का निजी टेक्स्ट, चैट, पासवर्ड या टाइप किया हुआ डेटा सेव नहीं करता।\n\n" +
+                learned.joinToString("\n\n") {
+                    it.packageName + "\nस्क्रीन: " + it.screenCount +
                         " • क्लिक योग्य IDs: " + it.clickableIds +
                         " • लिखने वाले फ़ील्ड: " + it.editableIds
                 }
@@ -823,9 +823,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showMemory() {
         val memories = prefs.getStringSet("memories", emptySet())?.toList().orEmpty().sorted()
-        val body = if (memories.isEmpty()) "अभी कोई सेव की हुई बात नहीं है।\\nकहें: 'याद रखो मेरा पसंदीदा रंग नीला है' या 'मुझे क्रिकेट पसंद है'।"
-        else memories.joinToString("\\n") { "• " + it } +
-            "\\n\\nहाल की बातचीत भी फोन में सेव रहती है।"
+        val body = if (memories.isEmpty()) "अभी कोई सेव की हुई बात नहीं है।\nकहें: 'याद रखो मेरा पसंदीदा रंग नीला है' या 'मुझे क्रिकेट पसंद है'।"
+        else memories.joinToString("\n") { "• " + it } +
+            "\n\nहाल की बातचीत भी फोन में सेव रहती है।"
         AlertDialog.Builder(this).setTitle("Jarvis की लोकल मेमोरी")
             .setMessage(body).setPositiveButton("ठीक है", null)
             .setNeutralButton("मेमोरी साफ करें") { _, _ -> confirmClearMemory() }.show()
@@ -843,7 +843,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showHelp() {
         AlertDialog.Builder(this).setTitle("Jarvis कमांड")
             .setMessage(
-                "Voice: भाषा बटन से हिंदी + Hinglish या English चुनें। Akshar मॉडल डाउनलोड होने पर चुनी हुई भाषा Offline पहचानी जाएगी। मॉडल न होने पर फोन की Speech Recognition इस्तेमाल होगी। Wake Word के बाद Offline आदेश के लिए Akshar मॉडल डाउनलोड होना चाहिए।\n\n" +
+                "Voice: भाषा बटन से हिंदी + Hinglish या English चुनें। APK में शामिल Akshar मॉडल से हिंदी/Hinglish आदेश Offline पहचाने जा सकते हैं। पहली बार ऐप मॉडल को अपने निजी storage में कॉपी करेगा; फोन पर अलग डाउनलोड की जरूरत नहीं है।\n\n" +
                 "ऐप: 'WhatsApp खोलो', 'Chrome खोलो', 'Calculator खोलो', 'सभी ऐप दिखाओ'\n\n" +
                 "ऐप में खोज: 'YouTube खोलकर उसमें तारक मेहता सर्च करो' — Accessibility चालू होनी चाहिए। दूसरे installed apps के नाम भी आज़मा सकते हैं।\n\n" +
                 "इंटरनेट खोज: 'इंटरनेट पर सर्च करो राजस्थान की खबरें' — ब्राउज़र में Google Search खुलेगा।\n\n" +
