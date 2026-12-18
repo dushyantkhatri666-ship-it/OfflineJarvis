@@ -1,4 +1,4 @@
-name: Compile-only Jarvis check # verify mic-safe submit fix
+name: Compile-only Jarvis check # verify guided demo learning
 
 on:
   push:
